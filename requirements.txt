@@ -1,8 +1,27 @@
+# note: make sure to create your .venv with python 3.11!
+# craftground 2.7.4 has prebuilt wheels for python 3.10 and 3.11 (python 3.13 fails to build c++ from source)
+
+
 # libraries
-numpy
-torch
+numpy>=1.26.0,<2.0.0
+torch>=2.2.0
+opencv-python
 
 # environment
-craftground
+gymnasium>=1.0.0
+craftground>=2.7.4
+craftground-runtime-mc121>=0.1.0
 
 # models
+stable-baselines3>=2.3.0
+
+# plotting, video recording (like hw1/hw2), and notebooks
+matplotlib>=3.8.0
+Pillow>=10.0.0
+imageio>=2.34.0
+imageio-ffmpeg>=0.5.0
+tqdm>=4.66.0
+ipykernel>=6.29.0
+
+# testing
+pytest>=8.0.0
