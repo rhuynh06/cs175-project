@@ -1,34 +1,23 @@
-import craftground
+import gymnasium as gym
+from craftground import make, InitialEnvironmentConfig, ActionSpaceVersion
 
 
-class MCEnv():
-    def __init__(self,
-                 width  : int=10,
-                 length : int=10,
-                 height : int=4 ) -> None:
-        """
-        args:
-            width  : length of our map (x-axis, east/west)
-            length : width of our map  (z-axis, north/south)
-            height : height of our map (y-axis, up/down)
-        returns:
-            nothing
-        """
-        super().__init__()
+class MCEnv(env.Wrapper):
+    def __init__(self, port=8023, image_width=640, image_height=360):
+        config = InitialEnvironmentConfig(
+            image_width=image_width,
+            image_height=image_height,
+            render_distance=6,
+            simulation_distance=6,
+        )
 
-        # TODO
-        self.env = ...
+        env = make(
+            port=port,
+            initial_env_config=config,
+            action_space_version=ActionSpaceVersion.V2_MINERL_HUMAN,
+        )
 
-        # attributes to be compliant with API of gymnasium.Env
-        self.action_space = ...
-        self.observation_space = ...
-        self.metadata = ...
-        self.render_mode = ...
-        self.spec = ...
-        self.unwrapped = ...
-        self.np_random = ...
-        self.np_random_seed = ...
-        ...
+        super().__init__(env)
 
 
     def step(self, action): # -> tuple[ObsType, SupportsFloat, bool, bool, dict[str, Any]]:

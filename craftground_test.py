@@ -3,19 +3,10 @@ import numpy as np
 from PIL import Image
 import cv2
 
-from craftground import make, InitialEnvironmentConfig, ActionSpaceVersion
+from src.environment import MCEnv
 from craftground.environment.action_space import no_op_v2
 
-env = make(
-    port=8023,
-    initial_env_config=InitialEnvironmentConfig(
-        image_width=640,
-        image_height=360,
-        render_distance=6,
-        simulation_distance=6,
-    ),
-    action_space_version=ActionSpaceVersion.V2_MINERL_HUMAN,
-)
+env = MCEnv(port=8023, image_width=640, image_height=360)
 
 try:
     obs, info = env.reset()
