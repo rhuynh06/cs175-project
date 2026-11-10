@@ -6,7 +6,7 @@ import cv2
 from src.environment import MCEnv
 from craftground.environment.action_space import no_op_v2
 
-env = MCEnv(port=8023, image_width=640, image_height=360)
+env = MCEnv(port=8023, max_steps=300)
 
 try:
     obs, info = env.reset()
