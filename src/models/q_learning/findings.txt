@@ -1,0 +1,2 @@
+Running on new map for eval has same results as random (never seen before, all state values = 0, tie break with random).
+- To see that Q-Learnining actually works, set eval seed to train seed

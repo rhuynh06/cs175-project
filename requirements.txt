@@ -6,6 +6,7 @@
 numpy>=1.26.0,<2.0.0
 torch>=2.2.0
 opencv-python
+pygame # for mvp
 
 # environment
 gymnasium>=1.0.0
