@@ -4,7 +4,7 @@ from gymnasium import spaces
 from craftground.environment.action_space import no_op_v2
 
 
-class MCEnv(env.Wrapper):
+class MCEnv(gym.Wrapper):
     def __init__(self, port=8023, max_steps=100):
         config = InitialEnvironmentConfig(
             image_width=640,
@@ -37,7 +37,11 @@ class MCEnv(env.Wrapper):
         args:
             action: a discrete action
         returns:
-            whatever the environment returns (tbd?)
+            observation : An element of the environment’s observation_space as the next observation due to the agent actions.
+            reward : The reward as a result of taking the action.
+            terminated : Whether the agent reaches the terminal state (as defined under the MDP of the task) which can be positive or negative. If true, the user needs to call reset().
+            truncated : Whether the truncation condition outside the scope of the MDP is satisfied. Typically, this is a timelimit, but could also be used to indicate an agent physically going out of bounds. Can be used to end the episode prematurely before a terminal state is reached. If true, the user needs to call reset()
+            info : Contains auxiliary diagnostic information (helpful for debugging, learning, and logging)
         """
         # TODO: change this to return a 'simpler' state
         return self.env.step(action)
