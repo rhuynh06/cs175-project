@@ -1,7 +1,45 @@
+# environment folders
 .venv/
+.venv*/
+venv/
+env/
+.jdk*/
+.gradle*/
+
+# cache files
 __pycache__/
 *.pyc
+*.py[cod]
+*$py.class
+*.so
+*.dylib
+*.dll
 .pytest_cache/
-.DS_Store
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
 
+# craftground / minecraft runtime logs and world saves
+py_log.csv
+java_log.csv
+saves/
+logs/
+crash-reports/
+*.jar
+
+# training outputs, videos, and screenshots
 outputs/
+results/
+checkpoints/
+runs/
+wandb/
+*.pt
+*.pth
+*.mp4
+*.gif
+minecraft_step_*.png
+
+# OS files
+.DS_Store
+*.DS_Store
+Thumbs.db
