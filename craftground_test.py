@@ -6,12 +6,12 @@ import cv2
 from src.environment import MCEnv
 from craftground.environment.action_space import no_op_v2
 
-env = MCEnv(port=8023, max_steps=300)
+env = MCEnv(port=8023, max_steps=300, mode="craftground")
 
 try:
     obs, info = env.reset()
     print("Minecraft started!")
-    print("Observation keys:", obs.keys())
+    print("Initial info:", info)
 
     for step in range(300):
         action = no_op_v2()
