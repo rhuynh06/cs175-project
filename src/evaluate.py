@@ -1,4 +1,6 @@
 import json
+from pathlib import Path
+import imageio
 import numpy as np
 from src.models.q_learning import config
 from src.mvp_environment import BaseEnv
@@ -32,6 +34,78 @@ def evaluate(env, agent, episodes=config.EVAL_EPISODES, seed=config.EVAL_SEED):
         "mean_reward": float(np.mean([result["reward"] for result in results])),
         "mean_success_steps": float(np.mean(successful_steps)) if successful_steps else None,
     }
+
+
+def evaluate_agent(env, select_action_fn, n_eval_episodes=20, seed=50):
+    """ Evaluate an agent on our 3D MCEnv cave maps and track proposal metrics. """
+    episode_rewards = []
+    episode_steps = []
+    success_steps = []
+    diamonds_collected = []
+    successes = []
+    lava_deaths = []
+    timeouts = []
+
+    for ep in range(n_eval_episodes):
+        obs, info = env.reset(seed=seed + ep)
+        total_reward = 0.0
+        steps = 0
+        done = False
+
+        while not done:
+            action = int(select_action_fn(obs, info))
+            obs, reward, terminated, truncated, info = env.step(action)
+            total_reward += float(reward)
+            steps += 1
+            done = terminated or truncated
+
+        is_success = bool(info["is_success"])
+        episode_rewards.append(total_reward)
+        episode_steps.append(steps)
+        diamonds_collected.append(int(info["diamonds_collected"]))
+        successes.append(int(is_success))
+        lava_deaths.append(int(info["in_lava"]))
+        timeouts.append(int(truncated and not is_success))
+        if is_success:
+            success_steps.append(steps)
+
+    return {
+        "n_episodes": n_eval_episodes,
+        "mean_reward": float(np.mean(episode_rewards)),
+        "std_reward": float(np.std(episode_rewards)),
+        "success_rate": float(np.mean(successes)),
+        "mean_diamonds": float(np.mean(diamonds_collected)),
+        "lava_death_rate": float(np.mean(lava_deaths)),
+        "timeout_rate": float(np.mean(timeouts)),
+        "mean_steps": float(np.mean(episode_steps)),
+        "mean_steps_success": float(np.mean(success_steps)) if success_steps else float("nan"),
+    }
+
+
+def record_video(env, select_action_fn, out_directory="./replay.mp4", fps=10, max_steps=200, seed=50):
+    """ Save one rollout episode on MCEnv to an mp4 file (works for both fast_sim and craftground). """
+    images = []
+    obs, info = env.reset(seed=seed)
+    frame = env.render()
+    if frame is not None:
+        images.append(frame)
+
+    done = False
+    steps = 0
+    while not done and steps < max_steps:
+        action = int(select_action_fn(obs, info))
+        obs, _, terminated, truncated, info = env.step(action)
+        frame = env.render()
+        if frame is not None:
+            images.append(frame)
+        done = terminated or truncated
+        steps += 1
+
+    if images:
+        Path(out_directory).parent.mkdir(parents=True, exist_ok=True)
+        imageio.mimsave(out_directory, [np.asarray(img) for img in images], fps=fps)
+    return len(images)
+
 
 def load_agents(n_actions):
     """ Load all agents to evaluate (random, q-learn, etc.) """
