@@ -1,30 +1,49 @@
-# CS175: "Cave Explorer Minecraft Agent"
+# CS 175: Minecraft Agent to Find Diamonds
+
+Team:
+- Sarah Matsuura (`matsuus1@uci.edu`)
+- Ryan Huynh (`huynhrd1@uci.edu`)
+- Nickolas Yang (`yangnx@uci.edu`)
 
 ## Setup
 
-Run commands from the project root with __Python 3.11__:
+Run commands from the project root using **Python 3.11** and **Java 21** (OpenJDK 21 is needed for CraftGround's Minecraft 1.21 build; make sure your repo folder path has no spaces):
 
 ```sh
+export JAVA_HOME=$(/usr/libexec/java_home -v 21)   # macOS
+python3.11 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
-python -m src.models.[model].train
-python -m src.evaluate
 ```
 
-Make sure to have installed Java version 17 or 21 installed. 
-You can use `` export JAVA_HOME=`/usr/libexec/java_home -v 21.0.12.1` ``, 
-for example, to temporarily change Java verions for your current session.
-(Can replace `21.0.12.1` with any compatible version you installed)
+## Environments
 
-## Environment
+### 1. 2D Grid MVP (`src/mvp_environment.py`)
+- NxN Gymnasium grid (`BaseEnv`) with a guaranteed safe path from `(1, 1)` to a randomly placed diamond and two lava tiles.
+- Observation: `(agent cell, diamond cell, lava1 cell, lava2 cell)`.
+- Evaluation compares random and saved Q-learning agents on `EVAL_SEED` and displays a Pygame window.
 
-### MVP
+### 2. 3D Cave Environment (`src/environment.py` and `src/cave_maps.py`)
+- Bounded 3D cave layouts (`easy_cave`, `medium_cave`, `hard_cave`) with a 34-feature state vector (normalized `(x, y, z)`, `sin/cos(yaw)`, local `3x3x3` block cube, and diamond counts) and 6 discrete actions (`Move N/S/E/W`, `Jump`, `Mine` with iron pickaxe).
+- `MCEnv(mode="fast_sim")`: runs the 3D cave grid in NumPy for fast training and algorithm testing.
+- `MCEnv(mode="craftground")`: compiles the cave map into Minecraft 1.21 `/fill` and `/setblock` commands and runs inside live 3D Minecraft offline.
 
-- NxN Gymnasium grid with a safe path to a randomly placed diamond and two lava tiles.
-- Observation: (agent cell, diamond cell, lava1 cell, lava2 cell).
-- Agent starts at (1, 1).
-- Evaluation compares random and saved Q-learning agents on the map selected by `EVAL_SEED`, then shows a Pygame episode for each.
+## Running Training, Evaluation, and Tests
 
+- Each model has its own folder under `src/models/` (`agent.py`, `config.py`, `train.py`) and saves outputs to `src/outputs/`.
 
-## Training and evaluation
-- Each model has its own folder (agent, config, train), all share same evaluate.
-- `outputs` directory holds the trained model and logs
+```sh
+# 2D MVP Q-learning + Pygame evaluation
+python -m src.models.q_learning.train
+python -m src.evaluate
+
+# 3D cave smoke test (fast numpy mode or live 3D Minecraft)
+python -m src.test_craftground --mode fast_sim
+python -m src.test_craftground --mode craftground
+
+# Interactive OpenCV window for live 3D CraftGround
+python craftground_test.py
+
+# Unit tests
+pytest -v
+```
