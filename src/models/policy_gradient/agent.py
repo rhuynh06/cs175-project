@@ -7,6 +7,7 @@ import torch.nn as nn
 import torch.optim as optim
 from pathlib import Path
 from torch.distributions import Categorical
+from collections import deque
 
 import config
 from environment import MCEnv
@@ -18,7 +19,14 @@ class PolicyNetwork(nn.Module):
                  s_size : int=config.STATE_DIM,   # 34
                  a_size : int=config.ACTION_DIM,  # 6
                  h_size : int=config.HIDDEN_SIZE, # 64
-                 device : str="cpu"): # "cpu" or "cuda:0", but we're all using macs
+                 device : str="cpu") -> None:     # "cpu" or "cuda:0", but we're all using macs
+        """
+        params
+            s_size : state dimension size
+            a_size : action dimension size
+            h_size : number of hidden units in the policy NN
+            device : "cuda:0" or "cpu"
+        """
         super().__init__()
         self.s_size = s_size
         self.a_size = a_size
@@ -36,9 +44,10 @@ class PolicyNetwork(nn.Module):
 
     def forward(self, x : torch.Tensor) -> torch.Tensor:
         """
-        pass x (state / observation vector) through fc1 + relu, fc2 + relu, fc3, then nn.softmax(x, dim=1)
+        Pass x through the policy network: fc1 -> relu -> fc2 -> relu -> fc3 -> softmax
+
         params
-            x : state / observation vector, with 64 features / dims
+            x   : state / observation vector, with 64 features / dims
         returns
             out : tensor representing action probabilitites
         """
@@ -57,12 +66,14 @@ class PolicyNetwork(nn.Module):
 
     def act(self, state : np.ndarray, deterministic : bool=False) -> tuple[int, float]:
         """
+        Returns the action to take based on the oberved state, and the log probability of that action.
+
         params
-            state : numpy array of shape (s_size,), comes from MCEnv's reset() or step()
+            state         : numpy array of shape (s_size,), comes from MCEnv's reset() or step()
             deterministic : if True, picks the action with largest probability, otherwise picks action according to probabilities (default)
         returns
-            action : action to take based on the given state / observation
-            log_prob : log of the probability of that action
+            action        : action to take based on the given state / observation
+            log_prob      : log of the probability of that action
         """
         assert state.shape == (self.s_size,), f"state shape {state.shape} needs to be of shape ({self.s_size},)"
 
@@ -82,8 +93,13 @@ class PolicyNetwork(nn.Module):
         # return action, log probability of that action
         return action.item(), m.log_prob(action)
 
-    def save(self, path : Path):
-        """ Save parameters to an npz file. """
+    def save(self, path : Path) -> None:
+        """
+        Save parameters to an npz file.
+
+        params
+            path : path to the npz file you want to save the model parameters to
+        """
         # creating files if needed
         path.parent.mkdir(parents=True, exist_ok=True)
         path.touch()
@@ -93,11 +109,14 @@ class PolicyNetwork(nn.Module):
                  *self.parameters(),
                  allow_pickle=False)
 
-    def load(self, path : str | Path):
+    def load(self, path : str | Path) -> None:
         """
-        Load parameters from an npz file,
+        Load parameters from an npz file.
         Assumes current PolicyNetwork instance has the same amount of
         weights as what was saved (same s_size, h_size, a_size...)
+
+        params
+            path : path to the npz file you want to load the model parameters from
         """
         # loading weights
         with np.load(path, allow_pickle=False) as data:
@@ -109,53 +128,107 @@ class PolicyNetwork(nn.Module):
 
 class PG:
     """ REINFORCE trainer wrapper updating PolicyNetwork at the end of each episode. """
-    def __init__(self, s_size=34, a_size=6, h_size=64, lr=1e-3, gamma=0.99, device="cpu"):
+    def __init__(self,
+                 s_size : int=config.STATE_DIM,
+                 a_size : int=config.ACTION_DIM,
+                 h_size : int=config.HIDDEN_SIZE,
+                 lr     : float=config.LR,
+                 gamma  : float=config.GAMMA,
+                 device : str="cpu") -> None:
+        """
+        params
+            s_size : state dimension size
+            a_size : action dimension size
+            h_size : number of hidden units in the policy NN
+            lr     : learning rate for optimizer
+            gamma  : discount factor for rewards
+            device : "cuda:0" or "cpu"
+        """
         self.gamma = gamma
         self.device = torch.device(device)
-        self.policy = PolicyNetwork(s_size=s_size, a_size=a_size, h_size=h_size, device=device).to(
-            self.device
-        )
-        self.optimizer = optim.Adam(self.policy.parameters(), lr=lr)
 
-    def act(self, observation, *, explore=False):
-        # matches evaluate.py agent.act(obs) signature
-        action, _ = self.policy.sample_action(observation, deterministic=not explore)
-        return int(action)
+        self.policy = PolicyNetwork(s_size=s_size, a_size=a_size, h_size=h_size, device=device).to(self.device)
+        self.optimizer = optim.Adam(self.policy.parameters(), lr=lr) # use Adam optimizer
+
+    def act(self,
+            observation : np.ndarray, *,
+            explore : bool=False) -> int:
+        """
+        Outputs optimal policy given an observed state.
+
+        params
+            observation : observed state, numpy array of shape (s_size,), comes from MCEnv's reset() or step()
+            explore     : if true, does stochastic policy, otherwise does deterministic policy (default)
+        returns
+            action      : the action to take
+        """
+        action, _ = self.policy.act(observation, deterministic=not explore)
+        return action
 
     def train(self,
-              policy : PolicyNetwork,
-              optimizer : torch.optim.Optimizer,
               env : MCEnv,
               n_training_episodes : int=config.TRAIN_EPISODES,
               max_t : int=config.MAX_STEPS,
-              print_every : int=100):
+              print_every : int=100) -> list[float]:
         """
-        runs the REINFORCE algorithm.
+        Runs the REINFORCE algorithm.
+
         params
-            policy : ...
-            optimizer : ...
-            env : the Minecraft environment
+            env                 : the Minecraft environment
             n_training_episodes : number of epochs / episodes for training
-            max_t : max steps per episode
-            print_every : print results every this many steps
+            max_t               : max steps per episode
+            print_every         : print results every this many steps
         returns
+            scores              : list of total reward per episode
         """
+        scores = []
+
         # implement REINFORCE discounted reward-to-go training loop
         for episode in range(n_training_episodes):
-            state, info = env.reset()
-            g = 0 # discounted reward-to-go
+            saved_log_probs = []
+            rewards = []
+            state, _ = env.reset()
 
             # generate an episode (S,A,R...,S,A,R) following the given policy
             for step in range(max_t):
-                action = policy.act(...)
-                state, info = env.step(action)
+                action, log_prob = self.policy.act(state)
+                saved_log_probs.append(log_prob)
+                state, reward, terminated, truncated, _ = env.step(action)
+                rewards.append(reward)
 
-                # calculate loss
-                loss = ...
+                if terminated or truncated:
+                    break
 
-                # gradient descent
-                optimizer.zero_grad()
-                loss.backward()  # calculate gradient
-                optimizer.step() # update weights
+            scores.append(sum(rewards))
 
-        raise NotImplementedError
+            # calculate the discounted returns at each timestep
+            returns = deque(maxlen=max_t) # deque instead of list to reduce the time complexity
+            n_steps = len(rewards)
+
+            for t in range(n_steps)[::-1]:
+                disc_return_t = (returns[0] if len(returns)>0 else 0)
+                returns.appendleft(rewards[t] + self.gamma * disc_return_t) # sum of the gamma-discounted return at time t (G_t) + the reward at time t
+
+            # standardization for training stability
+            eps = np.finfo(np.float32).eps.item() # machine epsilon
+
+            # eps is added to the standard deviation of the returns to avoid numerical instabilities
+            returns = torch.tensor(returns)
+            returns = (returns - returns.mean()) / (returns.std(unbiased=False) + eps) # standard deviation >= 0
+
+            # calculate loss
+            policy_loss = []
+            for log_prob, disc_return in zip(saved_log_probs, returns):
+                policy_loss.append(-log_prob * disc_return)
+            policy_loss = torch.cat(policy_loss).sum()
+
+            # gradient descent to optimize our policy
+            self.optimizer.zero_grad()
+            policy_loss.backward()  # calculate gradient
+            self.optimizer.step() # update weights
+
+            # print results
+            if episode % print_every == 0:
+                print('Episode {}\tAverage Score: {:.2f}'.format(episode, np.mean(scores[-100:])))
+        
+        return scores
