@@ -1,9 +1,10 @@
 from pathlib import Path
 
+from environment import STATE_DIM # 6
+from environment import ACTION_SPACE_SIZE as ACTION_DIM # 34
+
 MAP_NAME = "easy_cave"
 MODE = "fast_sim"
-STATE_DIM = 34
-ACTION_DIM = 6
 HIDDEN_SIZE = 64
 
 MAX_STEPS = 100
@@ -14,6 +15,7 @@ SEED = 50
 LR = 1e-3
 GAMMA = 0.99
 
-MODEL_PATH = Path(__file__).resolve().parents[2] / "outputs" / "reinforce.pt"
+MODEL_PATH = Path(__file__).resolve().parents[3] / "weights" / "reinforce.npz"
+
 LOG_EVERY = 100
 LOG_PATH = MODEL_PATH.with_name("reinforce_training.csv")

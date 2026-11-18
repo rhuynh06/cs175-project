@@ -7,19 +7,20 @@ import numpy as np
 import torch
 import torch.nn as nn
 import torch.optim as optim
+import random
 
 
 class TabularQLearning:
     """ 3D cave Q-table baseline indexed by integer info['state_id'] from MCEnv. """
     def __init__(
         self,
-        state_space,
-        action_space=6,
-        learning_rate=0.1,
-        gamma=0.99,
-        max_epsilon=1.0,
-        min_epsilon=0.05,
-        decay_rate=0.005,
+        state_space : int,
+        action_space : int=6,
+        learning_rate : float=0.1,
+        gamma : float=0.99,
+        max_epsilon : float=1.0,
+        min_epsilon : float=0.05,
+        decay_rate : float=0.005,
     ):
         self.state_space = state_space
         self.action_space = action_space
@@ -29,16 +30,19 @@ class TabularQLearning:
         self.min_epsilon = min_epsilon
         self.decay_rate = decay_rate
 
-        # empty Q-table of shape (state_space, 6 actions)
+        # empty Q-table of shape (state_space, action_space)
         self.Qtable = np.zeros((state_space, action_space), dtype=np.float64)
 
     def greedy_policy(self, state_id):
-        # TODO: pick the action (0 to 5) with the largest Q-value in row self.Qtable[state_id]
-        raise NotImplementedError
+        # pick the action (0 to 5) with the largest Q-value in row self.Qtable[state_id]
+        return np.argmax(self.Qtable[state_id])
 
     def epsilon_greedy_policy(self, state_id, epsilon):
-        # TODO: explore with probability epsilon (random action 0 to 5), otherwise exploit greedy_policy
-        raise NotImplementedError
+        # explore actions with probability epsilon (random action 0 to 5), otherwise exploit greedy_policy
+        random_num = random.random() # range: [0,1)
+        if random_num > epsilon:
+            return self.greedy_policy(state_id)     # exploitation
+        return random.randrange(self.action_space)  # exploration
 
     def update(self, state_id, action, reward, next_state_id, terminated):
         # TODO: bellman optimality update (zero out future max Q if terminated is True)

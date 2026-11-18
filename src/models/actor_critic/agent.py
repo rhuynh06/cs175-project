@@ -3,11 +3,13 @@ import torch
 from torch.distributions import Categorical
 from pathlib import Path
 
+import config
+
 
 class A2C(torch.nn.Module):
     def __init__(self, 
-                 state_dim  : int = 6, # TODO: placeholder default values, change later
-                 action_dim : int = 7,
+                 state_dim  : int = config.STATE_DIM,   # 34
+                 action_dim : int = config.ACTION_DIM,  # 6
                  h_size : int = 128):
         """
         parameters
@@ -70,14 +72,14 @@ class A2C(torch.nn.Module):
 
         # save the weights
         np.savez(actor_weight_path,
-                 *list(self.actor.parameters()),
+                 *self.actor.parameters(),
                  allow_pickle=False)
         np.savez(critic_weight_path,
-                 *list(self.critic.parameters()),
+                 *self.critic.parameters(),
                  allow_pickle=False)
 
     @torch.no_grad()
-    def load(self, actor_weight_path : str, critic_weight_path : str):
+    def load(self, actor_weight_path : str | Path, critic_weight_path : str | Path):
         """
         Load Actor and Critic parameters from an npz file,
         Assumes current a2c instance has the same amount of
