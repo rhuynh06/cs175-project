@@ -6,7 +6,7 @@ import numpy as np
 
 from src.cave_maps import CAVE_MAPS, compile_map_to_mc_commands, get_cave_map
 from src.environment import DiscreteAction, MCEnv
-from src.models.training_utils import cave_metadata
+from src.utils.training_utils import cave_metadata
 from src.evaluate import evaluate_agent
 from src.models import A2C, DQN, PG, PPOAgent, RandomAgent, QLearningAgent
 

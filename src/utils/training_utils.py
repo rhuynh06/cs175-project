@@ -5,7 +5,7 @@ import numpy as np
 
 
 def cave_metadata(env):
-    """Reject checkpoints from a different map, observation format, or reward setup."""
+    """ Return metadata about the cave environment. """
     return {
         "format": 1, "observation": "cave34", "map": env.cave_map.name,
         "shape": list(env.cave_map.grid.shape),
@@ -18,7 +18,7 @@ def cave_metadata(env):
 
 
 class TrainingLog:
-    """Record each training episode and summarize recent progress."""
+    """ Record each training episode and summarize recent progress. """
     def __init__(self, path=None, every=100):
         self.every = every
         self.recent = []

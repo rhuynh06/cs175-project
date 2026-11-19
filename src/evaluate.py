@@ -20,10 +20,7 @@ from src.models.policy_gradient import config as pg_config
 from src.models.actor_critic import config as a2c_config
 
 # training utils
-from src.models.training_utils import cave_metadata
-
-
-SHOW_ALL_EPISODES = False  # True: show every scored episode; False: final demos only.
+from src.utils.training_utils import cave_metadata
 
 
 class CraftGroundViewer:

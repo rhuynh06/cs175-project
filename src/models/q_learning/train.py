@@ -1,29 +1,44 @@
-"""Train a separate Q-table for one named 3D cave."""
 import numpy as np
 from src.environment import MCEnv
 from src.models.q_learning import config
 from src.models.q_learning.agent import QLearningAgent
-from src.models.training_utils import cave_metadata, TrainingLog
+from src.utils.training_utils import cave_metadata, TrainingLog
 
 
 def train(env, episodes=config.TRAIN_EPISODES, seed=config.SEED, log_path=None):
     if episodes < 1:
         raise ValueError("episodes must be positive")
+
+    # setup Q-learning agent (3D)
     agent = QLearningAgent(cave_metadata(env), alpha=config.ALPHA, gamma=config.GAMMA, seed=seed)
+
+    # setup training log
     log = TrainingLog(log_path, config.LOG_EVERY)
+    
     try:
         for episode in range(episodes):
             agent.epsilon = config.MIN_EPSILON + (config.MAX_EPSILON - config.MIN_EPSILON) * np.exp(-config.DECAY_RATE * episode)
             state, _ = env.reset(seed=seed + episode)
             total = 0.0
             while True:
+                # choose action
                 action = agent.act(state, explore=True)
+
+                # step in environment
                 next_state, reward, terminated, truncated, info = env.step(action)
+
+                # update Q-table with observed transition
                 agent.update(state, action, reward, next_state, terminated, truncated)
+
+                # update state and total reward
                 total += reward
                 state = next_state
+
+                # end episode if terminated (lava/done) or truncated (max steps)
                 if terminated or truncated:
                     break
+
+            # record training log for this episode
             log.record(episode + 1, episodes, total, info, truncated, agent.epsilon)
     finally:
         log.close()

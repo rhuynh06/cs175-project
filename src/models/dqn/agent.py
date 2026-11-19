@@ -1,136 +1,167 @@
-# Value-based models for 3D cave maps:
-# - TabularQLearning: Q-table baseline on single fixed 3D maps (like Taxi-v3)
-# - DQN: PyTorch MLP with replay buffer and target network to generalize across maps
-
 from collections import deque
+from pathlib import Path
 import numpy as np
 import torch
-import torch.nn as nn
-import torch.optim as optim
-import random
-
-
-class TabularQLearning:
-    """ 3D cave Q-table baseline indexed by integer info['state_id'] from MCEnv. """
-    def __init__(
-        self,
-        state_space : int,
-        action_space : int=6,
-        learning_rate : float=0.1,
-        gamma : float=0.99,
-        max_epsilon : float=1.0,
-        min_epsilon : float=0.05,
-        decay_rate : float=0.005,
-    ):
-        self.state_space = state_space
-        self.action_space = action_space
-        self.learning_rate = learning_rate
-        self.gamma = gamma
-        self.max_epsilon = max_epsilon
-        self.min_epsilon = min_epsilon
-        self.decay_rate = decay_rate
-
-        # empty Q-table of shape (state_space, action_space)
-        self.Qtable = np.zeros((state_space, action_space), dtype=np.float64)
-
-    def greedy_policy(self, state_id):
-        # pick the action (0 to 5) with the largest Q-value in row self.Qtable[state_id]
-        return np.argmax(self.Qtable[state_id])
-
-    def epsilon_greedy_policy(self, state_id, epsilon):
-        # explore actions with probability epsilon (random action 0 to 5), otherwise exploit greedy_policy
-        random_num = random.random() # range: [0,1)
-        if random_num > epsilon:
-            return self.greedy_policy(state_id)     # exploitation
-        return random.randrange(self.action_space)  # exploration
-
-    def update(self, state_id, action, reward, next_state_id, terminated):
-        # TODO: bellman optimality update (zero out future max Q if terminated is True)
-        raise NotImplementedError
-
-    def train(self, env, n_training_episodes=1000):
-        # TODO: loop over episodes, decay epsilon, step MCEnv using info['state_id'], and update Qtable
-        raise NotImplementedError
+from torch import nn
+from src.utils.policies import greedy_policy, epsilon_greedy_policy
 
 
 class ReplayBuffer:
-    """ Fixed-size deque storing past (state, action, reward, next_state, terminated) transitions. """
-    def __init__(self, capacity=50000):
+    def __init__(self, capacity=50000, seed=50):
         self.buffer = deque(maxlen=capacity)
+        self.rng = np.random.default_rng(seed)
 
     def push(self, state, action, reward, next_state, terminated):
-        # save one step transition so DQN can sample random mini-batches later
-        self.buffer.append((state, int(action), float(reward), next_state, bool(terminated)))
+        """ Store a transition in the replay buffer (copied so original not modified). """
+        # (states, actions, rewards, next_states, terminated)
+        self.buffer.append((np.asarray(state, dtype=np.float32).copy(),
+                            int(action), 
+                            float(reward),
+                            np.asarray(next_state, dtype=np.float32).copy(),
+                            bool(terminated))
+        )
 
-    def sample(self, batch_size):
-        # TODO: sample a random batch from self.buffer and stack into tensors
-        raise NotImplementedError
+    def sample(self, batch_size, device="cpu"):
+        """ Sample a batch of transitions from the replay buffer. """
+        indices = self.rng.choice(len(self.buffer), size=batch_size, replace=False) # random indices (no replacement/duplicates)
+        states, actions, rewards, next_states, terminated = zip(*(self.buffer[int(i)] for i in indices)) # extract transitions
+        return ( # convert to torch tensors (for PyTorch)
+            torch.as_tensor(np.stack(states), device=device),
+            torch.as_tensor(actions, dtype=torch.long, device=device),
+            torch.as_tensor(rewards, dtype=torch.float32, device=device),
+            torch.as_tensor(np.stack(next_states), device=device),
+            torch.as_tensor(terminated, dtype=torch.bool, device=device),
+        )
 
     def __len__(self):
+        """ Return the current size of the replay buffer. """
         return len(self.buffer)
 
 
 class QNetwork(nn.Module):
-    """ 3-layer MLP mapping the 34-float cave state vector to Q-values for all 6 actions. """
     def __init__(self, s_size=34, a_size=6, h_size=64):
+        # 34 → 64 → 64 → 6 MLP
         super().__init__()
-        # 34 state inputs to 64 hidden to 64 hidden to 6 raw Q-values (no softmax at the end)
-        self.fc1 = nn.Linear(s_size, h_size)
-        self.fc2 = nn.Linear(h_size, h_size)
-        self.fc3 = nn.Linear(h_size, a_size)
+        self.fc1 = nn.Linear(s_size, h_size) # input (34) -> hidden (64 )
+        self.fc2 = nn.Linear(h_size, h_size) # hidden (64) -> hidden (64)
+        self.fc3 = nn.Linear(h_size, a_size) # hidden (64) -> output (6)
 
     def forward(self, x):
-        # TODO: pass x through fc1 + relu, fc2 + relu, and fc3
-        raise NotImplementedError
+        """ Forward pass through Q-network (using ReLU activation). """
+        x = torch.relu(self.fc1(x))
+        x = torch.relu(self.fc2(x))
+        return self.fc3(x)
 
 
 class DQN:
-    """ Deep Q-Network agent using an online QNetwork, frozen target QNetwork, and ReplayBuffer. """
-    def __init__(
-        self,
-        s_size=34,
-        a_size=6,
-        h_size=64,
-        lr=1e-3,
-        gamma=0.99,
-        epsilon=0.1,
-        batch_size=64,
-        buffer_capacity=50000,
-        target_update_freq=200,
-        device="cpu",
-    ):
-        self.s_size = s_size
-        self.a_size = a_size
-        self.gamma = gamma
-        self.epsilon = epsilon
-        self.batch_size = batch_size
+    def __init__(self, s_size=34, a_size=6, h_size=64, lr=1e-3, gamma=0.99,
+                 epsilon=1.0, batch_size=64, buffer_capacity=50000,
+                 target_update_freq=200, learning_starts=500, device="cpu", seed=50, metadata=None):
+        # validate params
+        if batch_size < 1 or buffer_capacity < batch_size or target_update_freq < 1 or learning_starts < 0:
+            raise ValueError("Invalid replay buffer or update settings")
+
+        # network dimensions and hyperparameters
+        self.s_size, self.a_size, self.h_size = s_size, a_size, h_size
+        self.gamma, self.epsilon = gamma, epsilon
+        self.batch_size, self.learning_starts = batch_size, learning_starts
         self.target_update_freq = target_update_freq
+
         self.device = torch.device(device)
+        self.metadata = metadata # for checkpoint
+        self.rng = np.random.default_rng(seed) # for epislon-greedy
 
-        # online network gets updated every step; target network gets copied every target_update_freq steps
-        self.q_net = QNetwork(s_size, a_size, h_size).to(self.device)
-        self.target_net = QNetwork(s_size, a_size, h_size).to(self.device)
+        # build Q-network and target network
+        with torch.random.fork_rng(devices=[]):
+            torch.manual_seed(seed)
+            self.q_net = QNetwork(s_size, a_size, h_size).to(self.device)
+            self.target_net = QNetwork(s_size, a_size, h_size).to(self.device)
+
+        # target net = exact copy of the Q-network (updated periodically)
         self.target_net.load_state_dict(self.q_net.state_dict())
+        self.target_net.requires_grad_(False)
+        self.target_net.eval()
 
-        self.optimizer = optim.Adam(self.q_net.parameters(), lr=lr)
-        self.replay_buffer = ReplayBuffer(capacity=buffer_capacity)
+        # optimizer for Q-network (how much to change weights)
+        self.optimizer = torch.optim.Adam(self.q_net.parameters(), lr=lr)
 
+        # replay buffer for experience replay
+        self.replay_buffer = ReplayBuffer(buffer_capacity, seed=seed)
+
+        # counters
+        self.updates = 0 # for periodic target network updates
+        self.transitions = 0 # for replay buffer warmup (learning_starts)
+
+    @torch.no_grad()
     def act(self, observation, *, explore=False):
-        # TODO: epsilon-greedy action selection using self.q_net (use eps=0 when explore=False)
-        raise NotImplementedError
+        """ Return an action for the given observation. """
+        # get Q-values for the current state
+        state = torch.as_tensor(observation, dtype=torch.float32, device=self.device).unsqueeze(0)
+        values = self.q_net(state)[0].cpu().numpy()
+
+        if explore:
+            return epsilon_greedy_policy(values, self.epsilon, self.rng)
+        return greedy_policy(values, self.rng)
+
+    def remember(self, state, action, reward, next_state, terminated):
+        """ Store a transition in the replay buffer. """
+        self.replay_buffer.push(state, action, reward, next_state, terminated)
+        self.transitions += 1
 
     def update(self):
-        # TODO: sample batch from replay_buffer, compute TD target with target_net, and backprop loss
-        raise NotImplementedError
+        """ Update the Q-network using a batch of transitions from the replay buffer. """
+        # skip update if not enough transitions in buffer or before learning starts
+        if len(self.replay_buffer) < self.batch_size or self.transitions < self.learning_starts:
+            return None
 
-    def train(self, env, n_episodes=1000):
-        # TODO: run DQN episode loop, push transitions to replay_buffer, update q_net, and sync target_net
-        raise NotImplementedError
+        # sample a random batch of transitions from the replay buffer
+        states, actions, rewards, next_states, terminated = self.replay_buffer.sample(self.batch_size, self.device)
+
+        # compute predicted Q-values 
+        predicted = self.q_net(states).gather(1, actions.unsqueeze(1)).squeeze(1)
+
+        # compute target
+        with torch.no_grad():
+            # Bellman: Q(s,a) = r + γ * max_a' Q_target(s',a')
+            # if terminated (lava/done), then Q(s,a) = r (no future reward)
+            future = self.target_net(next_states).max(dim=1).values
+            targets = rewards + self.gamma * (~terminated).float() * future
+
+        # compute loss (Huber loss)
+        loss = nn.functional.smooth_l1_loss(predicted, targets)
+
+        # clear gradients from previous step
+        self.optimizer.zero_grad()
+
+        # backpropagate to compute gradients
+        loss.backward()
+
+        # cap gradient norm at 10 to avoid exploding gradients
+        nn.utils.clip_grad_norm_(self.q_net.parameters(), 10.0)
+
+        # update Q-network parameters using gradients
+        self.optimizer.step()
+
+        # update target network periodically
+        self.updates += 1
+        if self.updates % self.target_update_freq == 0:
+            self.target_net.load_state_dict(self.q_net.state_dict())
+
+        # return the loss value for logging
+        return float(loss.item())
 
     def save(self, path):
+        """ Save the DQN checkpoint to the given path. """
+        path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
-        torch.save(self.q_net.state_dict(), path)
+        torch.save({"format": 1, "architecture": [self.s_size, self.a_size, self.h_size],
+                    "metadata": self.metadata, "weights": self.q_net.state_dict()}, path)
 
     def load(self, path):
-        self.q_net.load_state_dict(torch.load(path, map_location=self.device))
+        """ Load the DQN checkpoint from the given path. """
+        data = torch.load(path, map_location=self.device, weights_only=True)
+        if (data.get("format") != 1 or data.get("architecture") != [self.s_size, self.a_size, self.h_size]
+                or data.get("metadata") != self.metadata):
+            raise ValueError("DQN checkpoint architecture/cave mismatch; use matching settings")
+        self.q_net.load_state_dict(data["weights"])
         self.target_net.load_state_dict(self.q_net.state_dict())

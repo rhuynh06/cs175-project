@@ -38,14 +38,24 @@ def train(env, episodes=config.TRAIN_EPISODES, seed=config.SEED, log_path=None):
             # run one episode: act, observe, update until terminated or truncated
             total_reward = 0.0
             while True:
+                # choose action
                 action = agent.act(state, explore=True)
+
+                # step in environment
                 next_state, reward, terminated, truncated, info = env.step(action)
+
+                # update Q-table with observed transition
                 agent.update(state, action, reward, next_state, terminated, truncated)
+
+                # update state and total reward
                 total_reward += reward
                 state = next_state
+
+                # end episode if terminated (lava/done) or truncated (max steps)
                 if terminated or truncated:
                     break
 
+            # record results of this episode
             result = {
                 "episode": episode + 1,
                 "map_seed": map_seed,

@@ -34,8 +34,8 @@ pip install -r requirements.txt
 
 ```sh
 # 2D MVP Q-learning + Pygame evaluation
-python -m src.models.q_learning.train
-python -m src.evaluate
+python -m src.models.q_learning_2d.train
+python -m src.evaluate_2d
 
 # 3D cave smoke test (fast numpy mode or live 3D Minecraft)
 python -m src.test_craftground --mode fast_sim
@@ -46,4 +46,23 @@ python craftground_test.py
 
 # Unit tests
 pytest -v
+```
+
+## 3D Q-learning and DQN (Ryan)
+
+```sh
+python -m src.models.q_learning.train
+python -m src.models.dqn.train
+python -m src.evaluate
+```
+- **Q-learning:** Sparse Q-table over 34-feature observations, six action values per state, one table per cave. Bootstraps through timeouts (truncated) but not success/death (terminated).
+- **DQN:** 34→64→64→6 MLP; training starts after 500 transitions, with 64-sample batches and target sync every 200 updates. Same timeout/terminal bootstrapping as Q-learning. Based on the [PyTorch DQN tutorial](https://docs.pytorch.org/tutorials/intermediate/reinforcement_q_learning).
+
+Checkpoints and logs are under `src/outputs/`, for example:
+
+```text
+q_learning_easy_cave.npz
+q_learning_easy_cave.csv
+dqn_easy_cave.pt
+dqn_easy_cave.csv
 ```

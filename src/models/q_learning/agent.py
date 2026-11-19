@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 import numpy as np
 from src.models.random_agent import RandomAgent
+from src.utils.policies import greedy_policy, epsilon_greedy_policy
 
 class QLearningAgent(RandomAgent):
     def __init__(self, metadata, *, alpha=0.2, gamma=0.99, epsilon=1.0, seed=50):
@@ -29,9 +30,11 @@ class QLearningAgent(RandomAgent):
 
     def act(self, observation, *, explore=False):
         """ Return action based on observation. """
+        # Read scores without adding unseen states during evaluation.
+        values = self.q.get(self.state_key(observation), np.zeros(self.n_actions))
         if explore:
-            return epsilon_greedy_policy(self, observation, self.epsilon)
-        return greedy_policy(self, observation)
+            return epsilon_greedy_policy(values, self.epsilon, self.rng)
+        return greedy_policy(values, self.rng)
 
     def update(self, observation, action, reward, next_observation, terminated, truncated):
         """ Update the Q-table based on the observed transition (s, a, r, s'). """
@@ -46,7 +49,7 @@ class QLearningAgent(RandomAgent):
         values[action] += self.alpha * (target - values[action])
 
     def save(self, path):
-        """ Save the Q-table to a file. """
+        """ Save the Q-table / checkpoint to the given path. """
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         np.savez(path, metadata=json.dumps(self.metadata),
@@ -54,29 +57,10 @@ class QLearningAgent(RandomAgent):
                  values=np.array(list(self.q.values())).reshape(-1, self.n_actions))
 
     def load(self, path):
-        """ Load the Q-table from a file. """
+        """ Load the Q-table / checkpoint from the given path. """
         with np.load(path, allow_pickle=False) as data:
             if json.loads(str(data["metadata"])) != self.metadata:
                 raise ValueError("Q-table cave metadata mismatch; use the matching cave or retrain")
             if data["states"].shape != (len(data["values"]), 34) or data["values"].shape[1:] != (self.n_actions,):
                 raise ValueError("Invalid Q-table shapes")
             self.q = {tuple(state): values.copy() for state, values in zip(data["states"], data["values"])}
-
-
-def greedy_policy(agent, observation):
-    # get all Q-values for observation (default=0)
-    values = agent.q.get(agent.state_key(observation), np.zeros(agent.n_actions))
-    # pick highest Q-value action (break ties randomly)
-    best_actions = np.flatnonzero(values == values.max())
-    action = agent.rng.choice(best_actions)
-    return int(action)
-
-def epsilon_greedy_policy(agent, observation, epsilon):
-    random_num = agent.rng.random()
-
-    # explore (0,ε): random action with probability epsilon
-    if random_num < epsilon:
-        return int(agent.rng.integers(agent.n_actions))
-
-    # exploit (ε,1): action with highest Q-value
-    return greedy_policy(agent, observation)
