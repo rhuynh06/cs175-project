@@ -1,8 +1,8 @@
 from pathlib import Path
 
 # env parameters
-MAP_NAME = "easy_cave"
-MODE = "fast_sim"
+MAP_NAME = "easy_cave"  # "easy_cave", "medium_cave", "hard_cave"
+MODE = "fast_sim"    # "fast_sim", "craftground"
 MAX_STEPS = 100
 
 # training and evaluation parameters

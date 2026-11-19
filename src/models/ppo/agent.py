@@ -1,7 +1,6 @@
 # Proximal Policy Optimization (PPO-Clip) starter template
 # Uses a shared MLP trunk with an actor head pi(a | s) and critic head V(s), plus an SB3 baseline helper
 
-from stable_baselines3 import PPO as SB3_PPO
 import torch
 import torch.nn as nn
 import torch.optim as optim
@@ -67,5 +66,8 @@ class PPOAgent:
 
     @staticmethod
     def build_sb3_baseline(env, **kwargs):
+        # Import only when used: SB3 loads OpenCV, which conflicts with Pygame's SDL.
+        from stable_baselines3 import PPO as SB3_PPO
+
         # helper to train/compare Stable-Baselines3 MlpPolicy PPO directly on MCEnv
         return SB3_PPO("MlpPolicy", env, verbose=1, **kwargs)

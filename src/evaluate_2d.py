@@ -47,8 +47,6 @@ def load_agents(n_actions):
     else:
         print("No saved Q-table; evaluating random only. Run python -m src.models.q_learning_2d.train to add Q-learning.")
 
-    # TODO: add other agents here (e.g., DQN, actor-critic, policy gradient, etc.)
-
     return agents
 
 def show_agents(agents):

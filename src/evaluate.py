@@ -1,6 +1,5 @@
 import json
 from pathlib import Path
-import imageio
 import numpy as np
 from src.environment import MCEnv
 from src.models.random_agent import RandomAgent
@@ -11,7 +10,44 @@ from src.models.dqn import config as dqn_config
 from src.models.training_utils import cave_metadata
 
 
-def evaluate_agent(env, select_action_fn, n_eval_episodes=20, seed=50):
+SHOW_ALL_EPISODES = False  # True: show every scored episode; False: final demos only.
+
+
+class CraftGroundViewer:
+    """ Display captured Minecraft RGB frames using OpenCV, without Pygame. """
+    def __init__(self):
+        import cv2
+        self.cv2 = cv2
+        self.window = "CraftGround evaluation (Q / Esc to close)"
+        self.warned_black = False
+        cv2.namedWindow(self.window, cv2.WINDOW_NORMAL)
+
+    def show(self, env, agent_name, episode, steps):
+        frame = env.render()
+        if frame is None:
+            raise RuntimeError("CraftGround returned no camera frame")
+        frame = np.asarray(frame)
+        if frame.ndim != 3 or frame.shape[2] != 3:
+            raise ValueError(f"Expected an RGB frame, got {frame.shape}")
+        if not np.any(frame) and not self.warned_black:
+            print("CraftGround supplied an all-black RGB frame. OpenCV cannot recover missing image data; "
+                  "check Minecraft rendering/world loading if it persists.", flush=True)
+            self.warned_black = True
+        # CraftGround sends RGB; OpenCV displays BGR. Copy before drawing labels.
+        display = self.cv2.cvtColor(frame, self.cv2.COLOR_RGB2BGR)
+        label = f"{agent_name} | episode {episode} | step {steps}"
+        self.cv2.putText(display, label, (10, 25), self.cv2.FONT_HERSHEY_SIMPLEX,
+                         0.6, (255, 255, 255), 2)
+        self.cv2.imshow(self.window, display)
+        key = self.cv2.waitKey(1) & 0xFF
+        if key in (27, ord('q')) or self.cv2.getWindowProperty(self.window, self.cv2.WND_PROP_VISIBLE) < 1:
+            raise KeyboardInterrupt
+
+    def close(self):
+        self.cv2.destroyAllWindows()
+
+
+def evaluate_agent(env, select_action_fn, n_eval_episodes=20, seed=50, viewer=None, agent_name="Agent"):
     """ Evaluate an agent on our 3D MCEnv cave maps and track proposal metrics. """
     episode_rewards = []
     episode_steps = []
@@ -26,6 +62,8 @@ def evaluate_agent(env, select_action_fn, n_eval_episodes=20, seed=50):
         total_reward = 0.0
         steps = 0
         done = False
+        if viewer is not None:
+            viewer.show(env, agent_name, ep + 1, steps)
 
         while not done:
             action = int(select_action_fn(obs, info))
@@ -33,6 +71,8 @@ def evaluate_agent(env, select_action_fn, n_eval_episodes=20, seed=50):
             total_reward += float(reward)
             steps += 1
             done = terminated or truncated
+            if viewer is not None:
+                viewer.show(env, agent_name, ep + 1, steps)
 
         is_success = bool(info["is_success"])
         episode_rewards.append(total_reward)
@@ -57,54 +97,54 @@ def evaluate_agent(env, select_action_fn, n_eval_episodes=20, seed=50):
     }
 
 
-def record_video(env, select_action_fn, out_directory="./replay.mp4", fps=10, max_steps=200, seed=50):
-    """ Save one rollout episode on MCEnv to an mp4 file (works for both fast_sim and craftground). """
-    images = []
-    obs, info = env.reset(seed=seed)
-    frame = env.render()
-    if frame is not None:
-        images.append(frame)
-
-    done = False
-    steps = 0
-    while not done and steps < max_steps:
-        action = int(select_action_fn(obs, info))
-        obs, _, terminated, truncated, info = env.step(action)
-        frame = env.render()
-        if frame is not None:
-            images.append(frame)
-        done = terminated or truncated
-        steps += 1
-
-    if images:
-        Path(out_directory).parent.mkdir(parents=True, exist_ok=True)
-        imageio.mimsave(out_directory, [np.asarray(img) for img in images], fps=fps)
-    return len(images)
-
-
 def main():
     env = MCEnv(map_name=config.MAP_NAME, mode=config.MODE, max_steps=config.MAX_STEPS)
+    viewer = None
     try:
         metadata = cave_metadata(env)
+
+        # Random Agent (baseline)
         agents = {"random": RandomAgent(int(env.action_space.n), seed=config.SEED)}
+
         q_path = config.MODEL_PATH
         dqn_path = dqn_config.MODEL_PATH.with_name(f"dqn_{config.MAP_NAME}.pt")
+
+        # Q-Learning Agent
         if q_path.exists():
             agent = QLearningAgent(metadata, seed=config.SEED)
             agent.load(q_path)
             agents["q_learning"] = agent
+
+        # DQN Agent
         if dqn_path.exists():
             agent = DQN(h_size=dqn_config.HIDDEN_SIZE, metadata=metadata, seed=config.SEED)
             agent.load(dqn_path)
             agents["dqn"] = agent
+
+        # TODO: PPO, A2C, REINFORCE, etc.
+
+        # if craftground mode, setup OpenCV viewer
+        if env.mode == "craftground":
+            viewer = CraftGroundViewer()
+
+        # evaluate each agent
         results = {}
         for name, agent in agents.items():
             results[name] = evaluate_agent(env, lambda obs, info: agent.act(obs),
-                                           n_eval_episodes=config.EVAL_EPISODES, seed=config.SEED)
+                                           n_eval_episodes=config.EVAL_EPISODES, seed=config.SEED,
+                                           viewer=viewer, agent_name=name)
+
+        # print results
         print(json.dumps({"map": config.MAP_NAME, "results": results}, indent=2))
-        print("Only available checkpoints are evaluated; each must match this cave.")
+
+    except KeyboardInterrupt: # allow user to stop evaluation early (no partial results)
+        print("Evaluation stopped; incomplete results are not reported.")
     finally:
-        env.close()
+        try:
+            if viewer is not None:
+                viewer.close()
+        finally:
+            env.close()
 
 
 if __name__ == "__main__":
