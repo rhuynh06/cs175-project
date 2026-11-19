@@ -2,10 +2,10 @@ import json
 from pathlib import Path
 import imageio
 import numpy as np
-from src.models.q_learning import config
+from src.models.q_learning_2d import config
 from src.mvp_environment import BaseEnv
 from src.models.random_agent import RandomAgent
-from src.models.q_learning.agent import QLearningAgent
+from src.models.q_learning_2d.agent import QLearningAgent
 
 def run_episode(env, agent, seed):
     """ Run one episode without exploration or learning. """
@@ -118,7 +118,7 @@ def load_agents(n_actions):
         agent.load(config.MODEL_PATH)
         agents["q_learning"] = agent
     else:
-        print("No saved Q-table; evaluating random only. Run python -m src.models.q_learning.train to add Q-learning.")
+        print("No saved Q-table; evaluating random only. Run python -m src.models.q_learning_2d.train to add Q-learning.")
 
     # TODO: add other agents here (e.g., DQN, actor-critic, policy gradient, etc.)
 
