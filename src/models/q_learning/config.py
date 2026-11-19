@@ -1,17 +1,25 @@
 from pathlib import Path
 
-GRID_SIZE = 5
+# env parameters
+MAP_NAME = "easy_cave"
+MODE = "fast_sim"
 MAX_STEPS = 100
-TRAIN_EPISODES = 2000
-EVAL_EPISODES = 100
-SEED = 42 # agent rng seed
-TRAIN_MAP_SEEDS = [50, 51, 52, 53, 54] # training layouts
-EVAL_SEED = 54 # eval layout
 
+# training and evaluation parameters
+TRAIN_EPISODES = 2000
+EVAL_EPISODES = 50
+SEED = 50
+
+# Q-learning hyperparameters
+ALPHA = 0.2
+GAMMA = 0.99
 MAX_EPSILON = 1.0
 MIN_EPSILON = 0.05
 DECAY_RATE = 0.005
-MODEL_PATH = Path(__file__).resolve().parents[2] / "outputs" / "q_table.npz"
 
+# model saving
+MODEL_PATH = Path(__file__).resolve().parents[2] / "outputs" / f"q_learning_{MAP_NAME}.npz"
+
+# logging
 LOG_EVERY = 100
-LOG_PATH = MODEL_PATH.with_name("q_learning_training.csv")
+LOG_PATH = MODEL_PATH.with_suffix(".csv")

@@ -6,8 +6,9 @@ import numpy as np
 
 from src.cave_maps import CAVE_MAPS, compile_map_to_mc_commands, get_cave_map
 from src.environment import DiscreteAction, MCEnv
+from src.models.training_utils import cave_metadata
 from src.evaluate import evaluate_agent
-from src.models import A2C, DQN, PG, PPOAgent, RandomAgent, TabularQLearning
+from src.models import A2C, DQN, PG, PPOAgent, RandomAgent, QLearningAgent
 
 
 def test_cave_maps_registry_and_commands():
@@ -124,8 +125,8 @@ def test_model_skeletons_instantiate():
         )
         assert "success_rate" in metrics
 
-        q_agent = TabularQLearning(state_space=env.state_space_size, action_space=env.action_space.n)
-        assert q_agent.Qtable.shape == (env.state_space_size, 6)
+        q_agent = QLearningAgent(cave_metadata(env))
+        assert q_agent.values(env.reset(seed=50)[0]).shape == (6,)
 
         dqn_agent = DQN(s_size=env.obs_dim, a_size=env.action_space.n)
         dqn_agent.replay_buffer.push(

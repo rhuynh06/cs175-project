@@ -87,7 +87,7 @@ def main():
         agent.save(config.MODEL_PATH)
         print(f"Trained for {config.TRAIN_EPISODES} episodes. Saved {config.MODEL_PATH}")
         print(f"Training log: {config.LOG_PATH}")
-        print("Next: python -m src.evaluate")
+        print("Next: python -m src.evaluate_2d")
     finally:
         env.close()
 

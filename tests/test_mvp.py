@@ -2,9 +2,9 @@ import numpy as np
 import pytest
 from gymnasium.utils.env_checker import check_env
 from src.mvp_environment import BaseEnv
-from src.evaluate import evaluate
-from src.models.q_learning.train import train
-from src.models.q_learning.agent import QLearningAgent
+from src.evaluate_2d import evaluate
+from src.models.q_learning_2d.train import train
+from src.models.q_learning_2d.agent import QLearningAgent
 
 def test_gymnasium_contract():
     # confirm env follows the Gymnasium API
