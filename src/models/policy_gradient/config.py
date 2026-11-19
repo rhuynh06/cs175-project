@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from environment import STATE_DIM # 6
-from environment import ACTION_SPACE_SIZE as ACTION_DIM # 34
+from src.environment import STATE_DIM # 6
+from src.environment import ACTION_SPACE_SIZE as ACTION_DIM # 34
 
 MAP_NAME = "easy_cave"
 MODE = "fast_sim"

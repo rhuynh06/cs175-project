@@ -3,7 +3,7 @@ import torch
 from torch.distributions import Categorical
 from pathlib import Path
 
-import config
+from src.models.actor_critic import config
 
 
 class A2C(torch.nn.Module):

@@ -9,8 +9,8 @@ from pathlib import Path
 from torch.distributions import Categorical
 from collections import deque
 
-import config
-from environment import MCEnv
+from src.models.policy_gradient import config
+from src.environment import MCEnv
 
 
 class PolicyNetwork(nn.Module):
