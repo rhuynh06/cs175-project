@@ -11,6 +11,7 @@ from collections import deque
 
 from src.models.policy_gradient import config
 from src.environment import MCEnv
+from src.models.training_utils import TrainingLog
 
 
 class PolicyNetwork(nn.Module):
@@ -84,7 +85,7 @@ class PolicyNetwork(nn.Module):
 
         # deterministic action
         if deterministic:
-            return np.argmax(action_probs)
+            return np.argmax(action_probs), 0
 
         # sample action using probability distribution
         m = Categorical(action_probs) # probability distribution
@@ -93,6 +94,7 @@ class PolicyNetwork(nn.Module):
         # return action, log probability of that action
         return action.item(), m.log_prob(action)
 
+    @torch.no_grad()
     def save(self, path : Path) -> None:
         """
         Save parameters to an npz file.
@@ -109,6 +111,7 @@ class PolicyNetwork(nn.Module):
                  *self.parameters(),
                  allow_pickle=False)
 
+    @torch.no_grad()
     def load(self, path : str | Path) -> None:
         """
         Load parameters from an npz file.
@@ -169,7 +172,7 @@ class PG:
               env : MCEnv,
               n_training_episodes : int=config.TRAIN_EPISODES,
               max_t : int=config.MAX_STEPS,
-              print_every : int=100) -> list[float]:
+              log_path : Path=config.LOG_PATH) -> list[float]:
         """
         Runs the REINFORCE algorithm.
 
@@ -177,23 +180,24 @@ class PG:
             env                 : the Minecraft environment
             n_training_episodes : number of epochs / episodes for training
             max_t               : max steps per episode
-            print_every         : print results every this many steps
+            log_path            : filepath where to store the training log
         returns
             scores              : list of total reward per episode
         """
+        log = TrainingLog(log_path, config.LOG_EVERY)
         scores = []
 
         # implement REINFORCE discounted reward-to-go training loop
         for episode in range(n_training_episodes):
             saved_log_probs = []
             rewards = []
-            state, _ = env.reset()
+            state, info = env.reset()
 
             # generate an episode (S,A,R...,S,A,R) following the given policy
             for step in range(max_t):
                 action, log_prob = self.policy.act(state)
                 saved_log_probs.append(log_prob)
-                state, reward, terminated, truncated, _ = env.step(action)
+                state, reward, terminated, truncated, info = env.step(action)
                 rewards.append(reward)
 
                 if terminated or truncated:
@@ -228,7 +232,29 @@ class PG:
             self.optimizer.step() # update weights
 
             # print results
-            if episode % print_every == 0:
-                print('Episode {}\tAverage Score: {:.2f}'.format(episode, np.mean(scores[-100:])))
-        
+            log.record(episode + 1, n_training_episodes, scores[-1], info, truncated, epsilon=np.NaN)
+
+        log.close()
         return scores
+
+    @torch.no_grad()
+    def save(self, path : Path) -> None:
+        """
+        Wrapper that saves policy NN parameters to an npz file.
+
+        params
+            path : path to the npz file you want to save the model parameters to
+        """
+        self.policy.save(path)
+
+    @torch.no_grad()
+    def load(self, path : str | Path) -> None:
+        """
+        Wrapper that loads policy NN parameters from an npz file.
+        Assumes current PolicyNetwork instance has the same amount of
+        weights as what was saved (same s_size, h_size, a_size...)
+
+        params
+            path : path to the npz file you want to load the model parameters from
+        """
+        self.policy.load(path)

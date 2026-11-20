@@ -10,8 +10,8 @@ EVAL_EPISODES = 100
 TRAIN_MAP_SEEDS = [50, 51, 52, 53, 54] # training layouts
 EVAL_SEED = 54 # eval layout
 
-ACTOR_WEIGHT_PATH = Path(__file__).resolve().parents[3] / "weights" / "actor.npz"
-CRITIC_WEIGHT_PATH = Path(__file__).resolve().parents[3] / "weights" / "critic.npz"
+ACTOR_WEIGHT_PATH = Path(__file__).resolve().parents[2] / "outputs" / "actor.npz"
+CRITIC_WEIGHT_PATH = Path(__file__).resolve().parents[2] / "outputs" / "critic.npz"
 
-# LOG_EVERY = 100
-# LOG_PATH = ACTOR_WEIGHT_PATH.with_name("a2c_training.csv")
+LOG_EVERY = 100
+LOG_PATH = ACTOR_WEIGHT_PATH.with_name("a2c_training.csv")

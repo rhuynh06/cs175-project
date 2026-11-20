@@ -15,7 +15,7 @@ SEED = 50
 LR = 1e-3
 GAMMA = 0.99
 
-MODEL_PATH = Path(__file__).resolve().parents[3] / "weights" / "reinforce.npz"
+MODEL_PATH = Path(__file__).resolve().parents[2] / "outputs" / "reinforce.npz"
 
 LOG_EVERY = 100
 LOG_PATH = MODEL_PATH.with_name("reinforce_training.csv")

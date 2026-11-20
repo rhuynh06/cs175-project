@@ -1,12 +1,25 @@
 import json
 from pathlib import Path
 import numpy as np
+import torch
+
+# environment
 from src.environment import MCEnv
+
+# agents
 from src.models.random_agent import RandomAgent
 from src.models.q_learning.agent import QLearningAgent
 from src.models.dqn.agent import DQN
+from src.models.policy_gradient.agent import PG
+from src.models.actor_critic.agent import A2C
+
+# config files
 from src.models.q_learning import config
 from src.models.dqn import config as dqn_config
+from src.models.policy_gradient import config as pg_config
+from src.models.actor_critic import config as a2c_config
+
+# training utils
 from src.models.training_utils import cave_metadata
 
 
@@ -46,7 +59,7 @@ class CraftGroundViewer:
     def close(self):
         self.cv2.destroyAllWindows()
 
-
+@torch.no_grad()
 def evaluate_agent(env, select_action_fn, n_eval_episodes=20, seed=50, viewer=None, agent_name="Agent"):
     """ Evaluate an agent on our 3D MCEnv cave maps and track proposal metrics. """
     episode_rewards = []
@@ -108,6 +121,9 @@ def main():
 
         q_path = config.MODEL_PATH
         dqn_path = dqn_config.MODEL_PATH.with_name(f"dqn_{config.MAP_NAME}.pt")
+        pg_path = pg_config.MODEL_PATH
+        a_path = a2c_config.ACTOR_WEIGHT_PATH
+        c_path = a2c_config.CRITIC_WEIGHT_PATH
 
         # Q-Learning Agent
         if q_path.exists():
@@ -121,7 +137,19 @@ def main():
             agent.load(dqn_path)
             agents["dqn"] = agent
 
-        # TODO: PPO, A2C, REINFORCE, etc.
+        # REINFORCE Agent
+        if pg_path.exists():
+            agent = PG() # defaults are set to values config
+            agent.load(pg_path)
+            agents["pg"] = agent
+
+        # A2C Agent
+        if a_path.exists() and c_path.exists():
+            agent = A2C() # defaults are set to values config
+            agent.load(a_path, c_path)
+            agents["a2c"] = agent
+
+        # TODO: PPO, etc.
 
         # if craftground mode, setup OpenCV viewer
         if env.mode == "craftground":
