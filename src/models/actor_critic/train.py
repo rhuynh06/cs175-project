@@ -27,12 +27,17 @@ def train(policy : A2C,
         gamma : discount factor in advantage function
         log_path : path where to store the training log
     """
+    success = 0
     
     for episode in range(episodes):
         state, info = env.reset()
         state = torch.from_numpy(state)
         done = False
         episode_reward = 0
+        actor_loss = 0
+        critic_loss = 0
+
+        # print(policy.actor(state))
 
         while not done:
             # actor estimates policy()
@@ -42,41 +47,45 @@ def train(policy : A2C,
 
             # environment step
             next_state, reward, terminated, truncated, _ = env.step(action)
+            if reward > 1:
+                success += 1
+                print("success", success)
             next_state = torch.from_numpy(next_state)
             done = terminated or truncated
 
             # critic estimates value(state) function
             state_value = policy.critic(state)           # V(s)
-            next_state_value = policy.critic(next_state) # V(s')
 
             # advantage calculation
-            if done:
-                # Q(s,a) = R + gamma * 0 (bc terminal state)
-                value = reward
-            else:
-                # Q(s,a) = R + gamma * V(s')
-                value = reward + gamma * next_state_value
+            with torch.no_grad():
+                if done:
+                    # Q(s,a) = R + gamma * 0 (bc terminal state)
+                    value = reward
+                else:
+                    # Q(s,a) = R + gamma * V(s')
+                    value = reward + gamma * policy.critic(next_state)
             # A(s,a) = Q(s,a) - V(s)
             advantage = value - state_value
 
-            # actor loss
-            actor_loss = - m.log_prob(action) * advantage.detach()
-
-            # critic loss
-            critic_loss = torch.square(advantage)
-
-            # gradient descent (actor)
-            actor_optimizer.zero_grad()
-            actor_loss.backward()
-            actor_optimizer.step()
-
-            # gradient descent (critic)
-            critic_optimizer.zero_grad()
-            critic_loss.backward()
-            critic_optimizer.step()
-
             state = next_state
             episode_reward += reward
+
+            # actor loss
+            actor_loss += - m.log_prob(action) * advantage.detach()
+
+            # critic loss
+            critic_loss += torch.square(advantage)
+
+        # gradient descent (actor)
+        actor_optimizer.zero_grad()
+        actor_loss.backward()
+        actor_optimizer.step()
+
+        # gradient descent (critic)
+        critic_optimizer.zero_grad()
+        critic_loss.backward()
+        critic_optimizer.step()
+
 
         if episode % 10 == 0:
             print(f"episode {episode}/{episodes}, \t reward = {episode_reward}")
@@ -85,35 +94,36 @@ def train(policy : A2C,
 @torch.no_grad()
 def test(policy : A2C,
          env : MCEnv,) -> int:
-    state, _ = env.reset()
-    done = False
     total_reward = 0
 
     viewer = CraftGroundViewer()
     viewer.show(env, "A2C", "Test", 0)
 
     # go though 1 test episode
-    for step in range(config.MAX_STEPS):
-        # choose action
-        action = policy.act(state)
-        print(action)
+    for episode in range(config.EVAL_EPISODES):
+        state, _ = env.reset()
+        for step in range(config.MAX_STEPS):
+            # choose action
+            action = policy.act(state, explore=True)
+            # print(action)
 
-        # step
-        next_state, reward, terminated, truncated, _ = env.step(action)
+            # step
+            next_state, reward, terminated, truncated, _ = env.step(action)
 
-        total_reward += reward
-        state = next_state
+            total_reward += reward
+            state = next_state
 
-        # visualize
-        viewer.show(env, "A2C", "test", step)
+            # visualize
+            viewer.show(env, "A2C", episode, step)
 
-        # stop
-        if terminated or truncated:
-            break
+            # stop
+            if terminated or truncated:
+                break
 
     viewer.close()
 
     return total_reward
+
 
 def test_baseline(env : MCEnv,
                   num_episodes : int=config.EVAL_EPISODES,
@@ -154,9 +164,11 @@ def main():
         critic_optimizer = torch.optim.Adam(a2c.critic.parameters())
 
         # load weights
-        a2c.load(config.ACTOR_WEIGHT_PATH, config.CRITIC_WEIGHT_PATH) # comment out if training from scratch
+        # a2c.load(config.ACTOR_WEIGHT_PATH, config.CRITIC_WEIGHT_PATH) # comment out if training from scratch
+
         # train
-        train(a2c, env, actor_optimizer, critic_optimizer)
+        train(a2c, env, actor_optimizer, critic_optimizer, episodes=1000)
+
         # save weights
         a2c.save(config.ACTOR_WEIGHT_PATH, config.CRITIC_WEIGHT_PATH)
 
@@ -166,7 +178,7 @@ def main():
 
 
         # compare with stablebaselines3
-        test_baseline(env)
+        # test_baseline(env)
 
     finally:
         env.close()
