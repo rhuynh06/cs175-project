@@ -29,10 +29,10 @@ class A2C(torch.nn.Module):
             torch.nn.ReLU(),
             torch.nn.Linear(h_size, action_dim),
             torch.nn.ReLU(),
-            torch.nn.Softmax() # output probabilities
+            torch.nn.Softmax(dim=0) # output probabilities
         )
 
-        # advantage (state, action) == Q (state, action) - V (state, action)
+        # V (state)
         self.critic = torch.nn.Sequential(
             torch.nn.Linear(state_dim, h_size),
             torch.nn.ReLU(),
@@ -48,7 +48,7 @@ class A2C(torch.nn.Module):
     @torch.no_grad()
     def forward(self, observation : np.ndarray):
         """ Forward pass of A2C model; returns action probability matrix. """
-        return self.actor(observation)
+        return self.actor(torch.from_numpy(observation))
 
     @torch.no_grad()
     def act(self, observation, *, explore=False):

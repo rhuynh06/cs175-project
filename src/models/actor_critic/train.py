@@ -1,6 +1,7 @@
 import numpy as np
 import torch
 from pathlib import Path
+from torch.distributions import Categorical
 
 from src.models.actor_critic import config
 
@@ -13,39 +14,55 @@ def train(policy : A2C,
           actor_optimizer : torch.optim.Optimizer,
           critic_optimizer : torch.optim.Optimizer,
           episodes : int=config.TRAIN_EPISODES,
+          gamma : float=0.99,
           log_path : Path=None) -> None:
+    """
+    params
+        env : the minecraft environment
+        actor_optimizer : optimizer for actor NN
+        critic_optimizer : optimizer for critic NN
+        episodes : how many episodes to use for training
+        gamma : discount factor in advantage function
+        log_path : path where to store the training log
+    """
     
     for episode in range(episodes):
         state, info = env.reset()
+        state = torch.from_numpy(state)
         done = False
         episode_reward = 0
 
         while not done:
-            # actor selects action
+            # actor estimates policy()
             action_probs = policy.actor(state)
-            action = np.random.choice(config.ACTION_DIM, p=action_probs)
+            m = Categorical(action_probs)
+            action = m.sample()
 
             # environment step
             next_state, reward, terminated, truncated, _ = env.step(action)
+            next_state = torch.from_numpy(next_state)
             done = terminated or truncated
 
-            # critic estimates advantage function
-            state_adv = policy.critic(state)[0,0]
-            next_state_adv = policy.critic(next_state)[0,0]
+            # critic estimates value(state) function
+            state_value = policy.critic(state)           # V(s)
+            next_state_value = policy.critic(next_state) # V(s')
 
-            # # advantage
-            # if done:
-            #     value = reward
-            # else:
-            #     value = reward + gamma * next_state_value
-            # advantage = value - state_value
-
+            # advantage calculation
+            if done:
+                # Q(s,a) = R + gamma * 0 (bc terminal state)
+                value = reward
+            else:
+                # Q(s,a) = R + gamma * V(s')
+                value = reward + gamma * next_state_value
+            # A(s,a) = Q(s,a) - V(s)
+            advantage = value - state_value
 
             # actor loss
-            actor_loss = - np.log(action_probs[0, action] + 1e-8) * state_adv
+            actor_loss = - m.log_prob(action) * advantage.detach()
+            # - torch.log(action_probs[action]) * advantage.detach()
 
             # critic loss
-            critic_loss = np.square(state_adv)
+            critic_loss = torch.square(advantage)
 
             # gradient descent (actor)
             actor_optimizer.zero_grad()
@@ -61,8 +78,10 @@ def train(policy : A2C,
             episode_reward += reward
 
         if episode % 10 == 0:
-            print(f"episode {episode}/{episodes}, reward={episode_reward}")
+            print(f"episode {episode}/{episodes}, \t reward = {episode_reward}")
 
+
+@torch.no_grad()
 def test(policy : A2C,
          env : MCEnv,) -> int:
     state, _ = env.reset()
@@ -70,8 +89,8 @@ def test(policy : A2C,
     total_reward = 0
 
     while not done:
-        action_probs = policy.act(state)
-        action = np.argmax(action_probs[0])
+        action = policy.act(state)
+        # action = np.argmax(action_probs)
 
         next_state, reward, terminated, truncated, _ = env.step(action)
 
@@ -82,16 +101,16 @@ def test(policy : A2C,
 
     return total_reward
 
+
 def main():
     try:
-        a2c = A2C(...)
-        env = MCEnv(...)
-        actor_optimizer = ...
-        critic_optimizer = ...
+        a2c = A2C()
+        env = MCEnv()
+        actor_optimizer = torch.optim.Adam(a2c.actor.parameters())
+        critic_optimizer = torch.optim.Adam(a2c.critic.parameters())
 
         train(a2c, env, actor_optimizer, critic_optimizer)
-        # config.MODEL_PATH.parent.mkdir(exist_ok=True)
-        a2c.save(config.WEIGHT_PATH)
+        a2c.save(config.ACTOR_WEIGHT_PATH, config.CRITIC_WEIGHT_PATH)
 
         total_reward = test(a2c, env)
 
@@ -101,14 +120,14 @@ def main():
         env.close()
 
 if __name__ == "__main__":
-    # main()
+    main()
 
-    a = A2C()
+    # a = A2C()
 
-    a.save(config.ACTOR_WEIGHT_PATH, config.CRITIC_WEIGHT_PATH)
+    # a.save(config.ACTOR_WEIGHT_PATH, config.CRITIC_WEIGHT_PATH)
     # gen = a.actor.parameters()
     # print(next(gen))
 
-    a.load(config.ACTOR_WEIGHT_PATH, config.CRITIC_WEIGHT_PATH)
+    # a.load(config.ACTOR_WEIGHT_PATH, config.CRITIC_WEIGHT_PATH)
     # gen = a.actor.parameters()
     # print(next(gen))
