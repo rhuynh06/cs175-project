@@ -11,20 +11,31 @@ from src.evaluate import CraftGroundViewer
 from stable_baselines3 import A2C as sb_A2C
 
 
-def train(policy : A2C,
-          episodes : int=config.TRAIN_EPISODES,
-          log_interval : int=config.LOG_EVERY,
-          log_path : Path=None) -> None:
+def train(x : MCEnv | A2C,
+        episodes : int=config.TRAIN_EPISODES,
+        log_interval : int=config.LOG_EVERY,
+        log_path : Path=None) -> A2C:
     """
     Wrapper to train the A2C agent
 
     params
-        policy : the A2C model
+        x : the minecraft environment, or an existing A2C model
         episodes : how many episodes to use for training
         log_interval : how often to log
         log_path : path where to store the training log
+    returns
+        a2c : the A2C model after training
     """
-    policy.train(episodes, log_interval, log_path)
+    if type(x) == MCEnv: # create a new A2C model
+        a2c = A2C(x)
+    elif type(x) == A2C: # existing A2C model
+        a2c = x
+    else:
+        raise ValueError("Invalid parameter type for x (must be MCEnv or A2C)")
+
+    # train
+    scores = a2c.train(episodes, log_interval, log_path)
+    return a2c, scores
 
 
 @torch.no_grad()
@@ -112,13 +123,12 @@ def main():
     try:
         # initialize
         env = MCEnv(max_steps=config.MAX_STEPS)
-        a2c = A2C(env)
 
         # load weights
         # a2c.load(config.ACTOR_WEIGHT_PATH, config.CRITIC_WEIGHT_PATH) # comment out if training from scratch
 
         # train
-        train(a2c, episodes=500)
+        a2c, scores = train(env, episodes=500)
 
         # save weights
         a2c.save(config.ACTOR_WEIGHT_PATH, config.CRITIC_WEIGHT_PATH)
@@ -140,13 +150,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-    # a = A2C()
-
-    # a.save(config.ACTOR_WEIGHT_PATH, config.CRITIC_WEIGHT_PATH)
-    # gen = a.actor.parameters()
-    # print(next(gen))
-
-    # a.load(config.ACTOR_WEIGHT_PATH, config.CRITIC_WEIGHT_PATH)
-    # gen = a.actor.parameters()
-    # print(next(gen))

@@ -2,6 +2,7 @@ import numpy as np
 import torch
 from torch.distributions import Categorical
 from pathlib import Path
+import tqdm # progress bar
 
 from src.environment import MCEnv
 from src.models.actor_critic import config
@@ -94,24 +95,30 @@ class A2C(torch.nn.Module):
         return action
 
     def train(self,
-            episodes : int=config.TRAIN_EPISODES,
+            n_episodes : int=config.TRAIN_EPISODES,
             log_interval : int=config.LOG_EVERY, # TODO
-            log_path : Path=None) -> None: # TODO
+            log_path : Path=None) -> list[int]: # TODO
         """
         params
-            episodes : how many episodes to use for training
+            n_episodes : how many episodes to use for training
             log_interval : log after this many steps
             log_path : path where to store the training log
+        returns
+            scores : list of the total rewards per episode
         """
         success = 0
         fail = 0
-        
-        for episode in range(episodes):
+
+        scores = []
+
+        # training loop
+        for episode in tqdm.tqdm(range(n_episodes), desc="A2C training loop"):
             state, info = self.env.reset()
             state = torch.from_numpy(state)
             done = False
-            episode_reward = 0
+            episode_reward = 0.0
 
+            # run through an episode
             while not done:
                 # actor estimates policy()
                 action_probs = self.actor(state)
@@ -166,7 +173,13 @@ class A2C(torch.nn.Module):
 
             # display results
             if config.DISPLAY and episode % 10 == 0:
-                print(f"episode {episode}/{episodes}, \t reward = {episode_reward}")
+                print(f"episode {episode}/{n_episodes}, \t reward = {episode_reward}")
+
+            # record total reward for this episode
+            scores.append(episode_reward)
+
+        # return total reward for each episode
+        return scores
 
     @torch.no_grad()
     def save(self, actor_weight_path : Path, critic_weight_path : Path):
