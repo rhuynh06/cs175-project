@@ -110,13 +110,8 @@ class A2C(torch.nn.Module):
             state, info = self.env.reset()
             state = torch.from_numpy(state)
             done = False
-
             episode_reward = 0
-            actor_loss = 0
-            critic_loss = 0
-    
-            # print(policy.actor(state))
-    
+
             while not done:
                 # actor estimates policy()
                 action_probs = self.actor(state)
@@ -125,14 +120,12 @@ class A2C(torch.nn.Module):
     
                 # environment step
                 next_state, reward, terminated, truncated, _ = self.env.step(action)
-                if reward > 0:
-                    success += 1
-                    print("SUCCESS", success)
-                if reward < -1:
-                    fail += 1
-                    print("...fail", fail)
                 next_state = torch.from_numpy(next_state)
                 done = terminated or truncated
+
+                # print debug info
+                if config.DISPLAY:
+                    success, fail = _display(reward, success, fail)
     
                 # critic estimates value(state) function
                 state_value = self.critic(state) # V(s)
@@ -148,10 +141,7 @@ class A2C(torch.nn.Module):
                 # A(s,a) = Q(s,a) - V(s)
                 advantage = value - state_value
     
-                # entropy calculation (to encourage exploration)
-                # eps = torch.finfo(action_probs.dtype).eps # machine epsilon (very small number) to avoid log(0)
-                # log_action_probs = torch.log(action_probs + eps)
-                # entropy = -torch.sum(action_probs * log_action_probs, dim=-1, keepdim=True)
+                # entropy to encourage exploration
                 entropy = m.entropy()
     
                 # actor loss
@@ -174,8 +164,8 @@ class A2C(torch.nn.Module):
                 state = next_state
                 episode_reward += reward
 
-            # display results (temporary)
-            if episode % 10 == 0:
+            # display results
+            if config.DISPLAY and episode % 10 == 0:
                 print(f"episode {episode}/{episodes}, \t reward = {episode_reward}")
 
     @torch.no_grad()
@@ -211,3 +201,23 @@ class A2C(torch.nn.Module):
         with np.load(critic_weight_path, allow_pickle=False) as data:
             for i, param in enumerate(self.critic.parameters()):
                 param.data = torch.nn.parameter.Parameter(torch.from_numpy(data[f"arr_{i}"]))
+
+def _display(reward : int, success : int, fail : int) -> tuple[int,int]:
+        """
+        Helper function to print debug info for our A2C class
+
+        params
+            reward  : the reward obtained from the environment
+            success : the total number of successful runs so far
+            fail    : the total number of failed runs so far
+        returns
+            success : updated number of successful runs
+            fail    : updated number of failed runs
+        """
+        if reward > 0:
+            success += 1
+            print("SUCCESS", success) # mined diamond (reward=100)
+        elif reward < -1:
+            fail += 1
+            print("...fail", fail) # fell in lava (reward=-100)
+        return success, fail

@@ -5,7 +5,7 @@ from torch.distributions import Categorical
 
 from src.models.actor_critic import config
 
-from src.models.actor_critic.agent import A2C
+from src.models.actor_critic.agent import A2C, _display
 from src.environment import MCEnv
 from src.evaluate import CraftGroundViewer
 from stable_baselines3 import A2C as sb_A2C
@@ -59,15 +59,12 @@ def test(policy : A2C,
 
             # step
             next_state, reward, terminated, truncated, _ = policy.env.step(action)
-            if reward > 0:
-                success += 1
-                print("SUCCESS", success)
-            if reward < -1:
-                fail += 1
-                print("...fail", fail)
-
             total_reward += reward
             state = next_state
+
+            # print debug info
+            if config.DISPLAY:
+                success, fail = _display(reward, success, fail)
 
             # visualize
             viewer.show(policy.env, "A2C", episode, step)

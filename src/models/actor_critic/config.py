@@ -3,6 +3,8 @@ from pathlib import Path
 from src.environment import STATE_DIM                       # 34
 from src.environment import ACTION_SPACE_SIZE as ACTION_DIM  # 6
 
+DISPLAY = True # true means print debug info
+
 HIDDEN_SIZE = 128
 ACTOR_LR = 0.001
 CRITIC_LR = 0.005
