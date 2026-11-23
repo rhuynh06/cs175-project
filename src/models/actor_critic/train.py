@@ -16,7 +16,10 @@ def train(policy : A2C,
           log_interval : int=config.LOG_EVERY,
           log_path : Path=None) -> None:
     """
+    Wrapper to train the A2C agent
+
     params
+        policy : the A2C model
         episodes : how many episodes to use for training
         log_interval : how often to log
         log_path : path where to store the training log
@@ -26,28 +29,48 @@ def train(policy : A2C,
 
 @torch.no_grad()
 def test(policy : A2C,
-         env : MCEnv,) -> int:
+        episodes : int=config.EVAL_EPISODES,
+        max_steps : int=config.MAX_STEPS,
+        explore : bool=True) -> int:
+    """
+    Tests the agent, displays progress using CraftGroundViewer
+
+    params
+        episodes  : how many episodes to test over
+        max_steps : max steps per episode
+        explore   : if True, follow stochastic policy, otherwise deterministic
+    returns
+        total_reward : total reward over all episodes
+    """
+    success = 0
+    fail = 0
     total_reward = 0
 
     viewer = CraftGroundViewer()
-    viewer.show(env, "A2C", "Test", 0)
+    viewer.show(policy.env, "A2C", 0, 0)
 
-    # go though 1 test episode
-    for episode in range(config.EVAL_EPISODES):
-        state, _ = env.reset()
-        for step in range(config.MAX_STEPS):
+    # go through episodes
+    for episode in range(episodes):
+        state, _ = policy.env.reset()
+        for step in range(max_steps):
             # choose action
-            action = policy.act(state, explore=True)
+            action = policy.act(state, explore=explore)
             # print(action)
 
             # step
-            next_state, reward, terminated, truncated, _ = env.step(action)
+            next_state, reward, terminated, truncated, _ = policy.env.step(action)
+            if reward > 0:
+                success += 1
+                print("SUCCESS", success)
+            if reward < -1:
+                fail += 1
+                print("...fail", fail)
 
             total_reward += reward
             state = next_state
 
             # visualize
-            viewer.show(env, "A2C", episode, step)
+            viewer.show(policy.env, "A2C", episode, step)
 
             # stop
             if terminated or truncated:
@@ -91,22 +114,24 @@ def test_baseline(env : MCEnv,
 def main():
     try:
         # initialize
-        a2c = A2C()
         env = MCEnv(max_steps=config.MAX_STEPS)
-        actor_optimizer = torch.optim.Adam(a2c.actor.parameters())
-        critic_optimizer = torch.optim.Adam(a2c.critic.parameters())
+        a2c = A2C(env)
 
         # load weights
         # a2c.load(config.ACTOR_WEIGHT_PATH, config.CRITIC_WEIGHT_PATH) # comment out if training from scratch
 
         # train
-        train(a2c, env, actor_optimizer, critic_optimizer, episodes=1000)
+        train(a2c, episodes=500)
 
         # save weights
         a2c.save(config.ACTOR_WEIGHT_PATH, config.CRITIC_WEIGHT_PATH)
 
-        # test
-        total_reward = test(a2c, env)
+        # test (deterministic)
+        total_reward = test(a2c, episodes=1, explore=False)
+        print("total reward for test episode:", total_reward)
+
+        # test (stochastic)
+        total_reward = test(a2c, 50, explore=True)
         print("total reward for test episode:", total_reward)
 
 

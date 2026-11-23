@@ -6,8 +6,8 @@ from src.environment import ACTION_SPACE_SIZE as ACTION_DIM  # 6
 HIDDEN_SIZE = 128
 ACTOR_LR = 0.001
 CRITIC_LR = 0.005
-GAMMA = 0.999 # discount factor
-ENTROPY_COEF = 0.01
+GAMMA = 0.9 # discount factor
+ENTROPY_COEF = 0.9
 
 GRID_SIZE = 5
 MAX_STEPS = 100

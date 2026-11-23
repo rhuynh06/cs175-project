@@ -85,7 +85,7 @@ class A2C(torch.nn.Module):
 
     def act(self, observation, *, explore=False):
         """ Return action based on observation. """
-        probs = self.forward(observation)
+        probs, val = self.forward(observation)
         if explore: # stochastic
             m = Categorical(probs)
             action = m.sample()
@@ -104,6 +104,7 @@ class A2C(torch.nn.Module):
             log_path : path where to store the training log
         """
         success = 0
+        fail = 0
         
         for episode in range(episodes):
             state, info = self.env.reset()
@@ -124,9 +125,12 @@ class A2C(torch.nn.Module):
     
                 # environment step
                 next_state, reward, terminated, truncated, _ = self.env.step(action)
-                if reward > 1:
+                if reward > 0:
                     success += 1
-                    print("success", success)
+                    print("SUCCESS", success)
+                if reward < -1:
+                    fail += 1
+                    print("...fail", fail)
                 next_state = torch.from_numpy(next_state)
                 done = terminated or truncated
     
@@ -169,13 +173,10 @@ class A2C(torch.nn.Module):
                 # transition steps
                 state = next_state
                 episode_reward += reward
-    
+
+            # display results (temporary)
             if episode % 10 == 0:
                 print(f"episode {episode}/{episodes}, \t reward = {episode_reward}")
-
-    @torch.no_grad
-    def test(): # TODO
-        raise NotImplementedError
 
     @torch.no_grad()
     def save(self, actor_weight_path : Path, critic_weight_path : Path):
