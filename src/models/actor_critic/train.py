@@ -12,83 +12,16 @@ from stable_baselines3 import A2C as sb_A2C
 
 
 def train(policy : A2C,
-          env : MCEnv,
-          actor_optimizer : torch.optim.Optimizer,
-          critic_optimizer : torch.optim.Optimizer,
           episodes : int=config.TRAIN_EPISODES,
-          gamma : float=0.99,
+          log_interval : int=config.LOG_EVERY,
           log_path : Path=None) -> None:
     """
     params
-        env : the minecraft environment
-        actor_optimizer : optimizer for actor NN
-        critic_optimizer : optimizer for critic NN
         episodes : how many episodes to use for training
-        gamma : discount factor in advantage function
+        log_interval : how often to log
         log_path : path where to store the training log
     """
-    success = 0
-    
-    for episode in range(episodes):
-        state, info = env.reset()
-        state = torch.from_numpy(state)
-        done = False
-        episode_reward = 0
-        actor_loss = 0
-        critic_loss = 0
-
-        # print(policy.actor(state))
-
-        while not done:
-            # actor estimates policy()
-            action_probs = policy.actor(state)
-            m = Categorical(action_probs)
-            action = m.sample()
-
-            # environment step
-            next_state, reward, terminated, truncated, _ = env.step(action)
-            if reward > 1:
-                success += 1
-                print("success", success)
-            next_state = torch.from_numpy(next_state)
-            done = terminated or truncated
-
-            # critic estimates value(state) function
-            state_value = policy.critic(state)           # V(s)
-
-            # advantage calculation
-            with torch.no_grad():
-                if done:
-                    # Q(s,a) = R + gamma * 0 (bc terminal state)
-                    value = reward
-                else:
-                    # Q(s,a) = R + gamma * V(s')
-                    value = reward + gamma * policy.critic(next_state)
-            # A(s,a) = Q(s,a) - V(s)
-            advantage = value - state_value
-
-            state = next_state
-            episode_reward += reward
-
-            # actor loss
-            actor_loss += - m.log_prob(action) * advantage.detach()
-
-            # critic loss
-            critic_loss += torch.square(advantage)
-
-        # gradient descent (actor)
-        actor_optimizer.zero_grad()
-        actor_loss.backward()
-        actor_optimizer.step()
-
-        # gradient descent (critic)
-        critic_optimizer.zero_grad()
-        critic_loss.backward()
-        critic_optimizer.step()
-
-
-        if episode % 10 == 0:
-            print(f"episode {episode}/{episodes}, \t reward = {episode_reward}")
+    policy.train(episodes, log_interval, log_path)
 
 
 @torch.no_grad()

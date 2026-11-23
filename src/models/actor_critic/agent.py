@@ -3,21 +3,41 @@ import torch
 from torch.distributions import Categorical
 from pathlib import Path
 
+from src.environment import MCEnv
 from src.models.actor_critic import config
 
 
 class A2C(torch.nn.Module):
     def __init__(self, 
+                 env : MCEnv,
                  state_dim  : int = config.STATE_DIM,   # 34
                  action_dim : int = config.ACTION_DIM,  # 6
-                 h_size : int = 128):
+                 h_size : int = config.HIDDEN_SIZE,     # 128
+                 device : str = "cpu",
+                 actor_lr  : float = config.ACTOR_LR,
+                 critic_lr : float = config.CRITIC_LR,
+                 entropy_coef : float = config.ENTROPY_COEF,
+                 gamma : float = config.GAMMA):
         """
         parameters
-            state_dim   : observation (state) space
+            env         : the minecraft environment
+            state_dim   : observation (state) space, dim of state vector from env
+            action_dim  : action space, how many possible actions are available
             h_size      : number of neurons per hidden layer (4 for now)
+            device      : device to run on
+            actor_lr    : actor nn learning rate
+            critic_lr   : critic nn learning rate
+            gamma       : discount factor for discounted rewards
         """
 
         super().__init__()
+
+        self.env = env
+        self.device = torch.device(device)
+        self.actor_lr  = actor_lr
+        self.critic_lr = critic_lr
+        self.entropy_coef = entropy_coef
+        self.gamma = gamma
 
         # policy (action | state)
         self.actor = torch.nn.Sequential(
@@ -30,7 +50,7 @@ class A2C(torch.nn.Module):
             torch.nn.Linear(h_size, action_dim),
             torch.nn.ReLU(),
             torch.nn.Softmax(dim=0) # output probabilities
-        )
+        ).to(self.device)
 
         # V (state)
         self.critic = torch.nn.Sequential(
@@ -43,14 +63,26 @@ class A2C(torch.nn.Module):
             torch.nn.Linear(h_size, h_size),
             torch.nn.ReLU(),
             torch.nn.Linear(h_size, 1) # output a number
-        )
+        ).to(self.device)
 
-    @torch.no_grad()
-    def forward(self, observation : np.ndarray):
-        """ Forward pass of A2C model; returns action probability matrix. """
-        return self.actor(torch.from_numpy(observation))
+        # optimizers
+        self.actor_optim  = torch.optim.RMSprop(self.actor.parameters(),  lr=self.actor_lr)
+        self.critic_optim = torch.optim.RMSprop(self.critic.parameters(), lr=self.actor_lr)
 
-    @torch.no_grad()
+    def forward(self, observation : np.ndarray) -> tuple[torch.Tensor, torch.Tensor]:
+        """ Forward pass of actor and critic models
+
+        params
+            observation : observed state from MCEnv environment
+        returns
+            action_prob : action probabilities of shape (action_dim,)
+            state_value : scalar value of being in the observed state
+        """
+        x = torch.Tensor(observation).to(self.device)
+        action_prob  = self.actor(x)
+        state_value = self.critic(x)
+        return action_prob, state_value
+
     def act(self, observation, *, explore=False):
         """ Return action based on observation. """
         probs = self.forward(observation)
@@ -60,6 +92,90 @@ class A2C(torch.nn.Module):
         else: # deterministic
             action = np.argmax(probs)
         return action
+
+    def train(self,
+            episodes : int=config.TRAIN_EPISODES,
+            log_interval : int=config.LOG_EVERY, # TODO
+            log_path : Path=None) -> None: # TODO
+        """
+        params
+            episodes : how many episodes to use for training
+            log_interval : log after this many steps
+            log_path : path where to store the training log
+        """
+        success = 0
+        
+        for episode in range(episodes):
+            state, info = self.env.reset()
+            state = torch.from_numpy(state)
+            done = False
+
+            episode_reward = 0
+            actor_loss = 0
+            critic_loss = 0
+    
+            # print(policy.actor(state))
+    
+            while not done:
+                # actor estimates policy()
+                action_probs = self.actor(state)
+                m = Categorical(action_probs)
+                action = m.sample()
+    
+                # environment step
+                next_state, reward, terminated, truncated, _ = self.env.step(action)
+                if reward > 1:
+                    success += 1
+                    print("success", success)
+                next_state = torch.from_numpy(next_state)
+                done = terminated or truncated
+    
+                # critic estimates value(state) function
+                state_value = self.critic(state) # V(s)
+    
+                # advantage calculation
+                with torch.no_grad():
+                    if done:
+                        # Q(s,a) = R + gamma * 0 (bc terminal state)
+                        value = reward
+                    else:
+                        # Q(s,a) = R + gamma * V(s')
+                        value = reward + self.gamma * self.critic(next_state)
+                # A(s,a) = Q(s,a) - V(s)
+                advantage = value - state_value
+    
+                # entropy calculation (to encourage exploration)
+                # eps = torch.finfo(action_probs.dtype).eps # machine epsilon (very small number) to avoid log(0)
+                # log_action_probs = torch.log(action_probs + eps)
+                # entropy = -torch.sum(action_probs * log_action_probs, dim=-1, keepdim=True)
+                entropy = m.entropy()
+    
+                # actor loss
+                actor_loss = - m.log_prob(action) * advantage.detach() - self.entropy_coef * entropy
+    
+                # critic loss
+                critic_loss = torch.square(advantage)
+    
+                # gradient descent (actor)
+                self.actor_optim.zero_grad()
+                actor_loss.backward()
+                self.actor_optim.step()
+    
+                # gradient descent (critic)
+                self.critic_optim.zero_grad()
+                critic_loss.backward()
+                self.critic_optim.step()
+    
+                # transition steps
+                state = next_state
+                episode_reward += reward
+    
+            if episode % 10 == 0:
+                print(f"episode {episode}/{episodes}, \t reward = {episode_reward}")
+
+    @torch.no_grad
+    def test(): # TODO
+        raise NotImplementedError
 
     @torch.no_grad()
     def save(self, actor_weight_path : Path, critic_weight_path : Path):
