@@ -11,7 +11,7 @@ from collections import deque
 
 from src.models.policy_gradient import config
 from src.environment import MCEnv
-from src.models.training_utils import TrainingLog
+from src.utils.training_utils import TrainingLog
 
 
 class PolicyNetwork(nn.Module):
