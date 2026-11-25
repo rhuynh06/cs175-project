@@ -43,10 +43,10 @@ class TrainingLog:
             self.file.flush()
         self.recent.append(row)
         if episode % self.every == 0 or episode == episodes:
-            print(f"Episode {episode}/{episodes} | "
+            print(f"\rEpisode {episode}/{episodes} | " # \r to overwrite tdqm progress bars
                   f"success {np.mean([r['success'] for r in self.recent]):.0%} | "
                   f"reward {np.mean([r['reward'] for r in self.recent]):.1f} | "
-                  f"epsilon {epsilon:.3f}", flush=True)
+                  f"epsilon {epsilon:.3f}\033[K", flush=True) # \033[K to clear the rest of the printed line
             self.recent.clear()
 
     def close(self):

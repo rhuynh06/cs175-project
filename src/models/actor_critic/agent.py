@@ -5,6 +5,7 @@ from pathlib import Path
 import tqdm # progress bar
 
 from src.environment import MCEnv
+from src.utils.training_utils import TrainingLog
 from src.models.actor_critic import config
 
 
@@ -70,8 +71,13 @@ class A2C(torch.nn.Module):
         self.actor_optim  = torch.optim.RMSprop(self.actor.parameters(),  lr=self.actor_lr)
         self.critic_optim = torch.optim.RMSprop(self.critic.parameters(), lr=self.actor_lr)
 
+    def __del__(self):
+        """ close the minecraft environment upon deletion """
+        self.env.close()
+    
     def forward(self, observation : np.ndarray) -> tuple[torch.Tensor, torch.Tensor]:
-        """ Forward pass of actor and critic models
+        """
+        Forward pass of actor and critic models
 
         params
             observation : observed state from MCEnv environment
@@ -96,8 +102,8 @@ class A2C(torch.nn.Module):
 
     def train(self,
             n_episodes : int=config.TRAIN_EPISODES,
-            log_interval : int=config.LOG_EVERY, # TODO
-            log_path : Path=None) -> list[int]: # TODO
+            log_interval : int=config.LOG_EVERY,
+            log_path : Path=None) -> list[int]:
         """
         params
             n_episodes : how many episodes to use for training
@@ -106,6 +112,7 @@ class A2C(torch.nn.Module):
         returns
             scores : list of the total rewards per episode
         """
+        log = TrainingLog(path=log_path, every=log_interval)
         success = 0
         fail = 0
 
@@ -126,7 +133,7 @@ class A2C(torch.nn.Module):
                 action = m.sample()
     
                 # environment step
-                next_state, reward, terminated, truncated, _ = self.env.step(action)
+                next_state, reward, terminated, truncated, info = self.env.step(action)
                 next_state = torch.from_numpy(next_state)
                 done = terminated or truncated
 
@@ -177,6 +184,18 @@ class A2C(torch.nn.Module):
 
             # record total reward for this episode
             scores.append(episode_reward)
+
+            # record info
+            log.record(episode=episode + 1,
+                       episodes=n_episodes,
+                       reward=episode_reward,
+                       info=info,
+                       truncated=truncated,
+                       epsilon=np.NaN,
+                       loss={"actor loss" : actor_loss.detach().item(), "critic loss" : critic_loss.detach().item()})
+
+        # close training log
+        log.close()
 
         # return total reward for each episode
         return scores

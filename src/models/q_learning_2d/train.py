@@ -1,9 +1,12 @@
 import csv
 from contextlib import nullcontext
 import numpy as np
+import tqdm
+
 from src.models.q_learning_2d import config
 from src.mvp_environment import BaseEnv
 from src.models.q_learning_2d.agent import QLearningAgent
+
 
 def train(env, episodes=config.TRAIN_EPISODES, seed=config.SEED, log_path=None):
     """ Train the agent """
@@ -25,7 +28,7 @@ def train(env, episodes=config.TRAIN_EPISODES, seed=config.SEED, log_path=None):
         if writer is not None:
             writer.writeheader()
 
-        for episode in range(episodes):
+        for episode in tqdm.tqdm(range(episodes), desc="Q-Learning (2D) training loop"):
             # reduce epsilon/exploration over time
             agent.epsilon = config.MIN_EPSILON + (config.MAX_EPSILON - config.MIN_EPSILON) * np.exp(
                 -config.DECAY_RATE * episode

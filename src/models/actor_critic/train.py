@@ -128,7 +128,7 @@ def main():
         # a2c.load(config.ACTOR_WEIGHT_PATH, config.CRITIC_WEIGHT_PATH) # comment out if training from scratch
 
         # train
-        a2c, scores = train(env, episodes=500)
+        a2c, scores = train(env, episodes=1000, log_path=config.LOG_PATH)
 
         # save weights
         a2c.save(config.ACTOR_WEIGHT_PATH, config.CRITIC_WEIGHT_PATH)
