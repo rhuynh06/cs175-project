@@ -133,17 +133,17 @@ def main():
         # save weights
         a2c.save(config.ACTOR_WEIGHT_PATH, config.CRITIC_WEIGHT_PATH)
 
-        # test (deterministic)
-        total_reward = test(a2c, episodes=1, explore=False)
-        print("total reward for deterministic test episode:", total_reward)
+        # # test (deterministic)
+        # total_reward = test(a2c, episodes=1, explore=False)
+        # print("total reward for deterministic test episode:", total_reward)
 
-        # test (stochastic)
-        N = 50
-        total_reward = test(a2c, N, explore=True)
-        print(f"total reward for {N} stochastic test episode:", total_reward)
+        # # test (stochastic)
+        # N = 50
+        # total_reward = test(a2c, N, explore=True)
+        # print(f"total reward for {N} stochastic test episode:", total_reward)
 
 
-        # compare with stablebaselines3
+        # # compare with stablebaselines3
         # test_baseline(env)
 
     finally:

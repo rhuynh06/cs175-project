@@ -80,12 +80,15 @@ python -m src.models.policy_gradient.train
 python -m src.models.actor_critic.train
 ```
 
-- **Policy Gradient:** description TODO
-  - inspo: [GeeksforGeeks](https://www.geeksforgeeks.org/machine-learning/reinforce-algorithm/) + hw
+- **Policy Gradient:**
+  - The policy network (34→128→128→6) takes a 34-dimensional state input vector and passes it through 2 hidden layers with 128 hiden units (by default) and ReLU activation functions, and then through an output layer with Softmax for outputing the 6 action probabilities.
+  - It takes longer, around 3000-5000, training episodes to learn a meaningful policy for our easy map.
+  - Inspiration from: [GeeksforGeeks](https://www.geeksforgeeks.org/machine-learning/reinforce-algorithm/) and [Homework 2](https://github.com/xhxuciedu/CS175/blob/master/assignments/HW2_2026.ipynb) for base implementation.
 
 - **A2C:**
   - The actor network (34→128→128→128→6) consists of 3 hidden layers with ReLU activation functions, except for the last layer, which uses Softmax for outputing the action probabilities. The input is a 34-dimensional vector representing the agent's observed state. Each hidden layer has 128 units (by default), and the output of the network is a 6-dimensional vector representing action probabilities. 
   - The critic network (34→128→128→128→128→1) is the same as above, but it has 4 hidden layers, and it outputs 1 value (without using Softmax), representing the estimated value of being in the current state. 
+  - It takes about 1000 training episodes to learn a meaningful policy for our easy map.
   - Inspiration from: [GeeksforGeeks](https://www.geeksforgeeks.org/machine-learning/actor-critic-algorithm-in-reinforcement-learning/) and [HuggingFace](https://huggingface.co/blog/deep-rl-a2c) for base implementation,  [Gymnasium](https://gymnasium.farama.org/v1.1.1/tutorials/gymnasium_basics/vector_envs_tutorial/) and [Medium article](https://shivang-ahd.medium.com/advantage-actor-critic-a2c-understanding-the-magic-of-reinforcement-learning-3515fce988a4) for learning about entropy.
 
 Similarly, weights and logs are stored under `src/outputs/`:

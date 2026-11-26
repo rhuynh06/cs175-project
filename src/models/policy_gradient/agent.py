@@ -35,7 +35,7 @@ class PolicyNetwork(nn.Module):
         self.h_size = h_size
         self.device = torch.device(device)
 
-        # 34 state inputs to 64 hidden to 64 hidden to 6 action logits
+        # 34 state inputs to 128 hidden to 128 hidden to 6 action logits
         self.fc1 = nn.Linear(s_size, h_size)
         self.fc2 = nn.Linear(h_size, h_size)
         self.fc3 = nn.Linear(h_size, a_size)
