@@ -5,6 +5,11 @@ Team:
 - Ryan Huynh (`huynhrd1@uci.edu`)
 - Nickolas Yang (`yangnx@uci.edu`)
 
+## Requirements
+
+-  Python 3.11
+-  Java 21
+
 ## Setup
 
 Run commands from the project root using **Python 3.11** and **Java 21** (OpenJDK 21 is needed for CraftGround's Minecraft 1.21 build; make sure your repo folder path has no spaces):
@@ -51,18 +56,60 @@ pytest -v
 ## 3D Q-learning and DQN (Ryan)
 
 ```sh
+# Q-learning
 python -m src.models.q_learning.train
+# Deep Q-Network (DQN)
 python -m src.models.dqn.train
-python -m src.evaluate
 ```
 - **Q-learning:** Sparse Q-table over 34-feature observations, six action values per state, one table per cave. Bootstraps through timeouts (truncated) but not success/death (terminated).
 - **DQN:** 34→64→64→6 MLP; training starts after 500 transitions, with 64-sample batches and target sync every 200 updates. Same timeout/terminal bootstrapping as Q-learning. Based on the [PyTorch DQN tutorial](https://docs.pytorch.org/tutorials/intermediate/reinforcement_q_learning).
 
 Checkpoints and logs are under `src/outputs/`, for example:
 
-```text
-q_learning_easy_cave.npz
-q_learning_easy_cave.csv
-dqn_easy_cave.pt
-dqn_easy_cave.csv
+- `q_learning_easy_cave.npz`
+- `q_learning_easy_cave.csv`
+- `dqn_easy_cave.pt`
+- `dqn_easy_cave.csv`
+
+## Policy Gradient and A2C (Sarah)
+
+```sh
+# Policy Gradient (REINFORCE)
+python -m src.models.policy_gradient.train
+# Advantage Actor Critic (A2C)
+python -m src.models.actor_critic.train
+```
+
+- **Policy Gradient:** description TODO
+  - inspo: [GeeksforGeeks](https://www.geeksforgeeks.org/machine-learning/reinforce-algorithm/) + hw
+
+- **A2C:**
+  - The actor network (34→128→128→128→6) consists of 3 hidden layers with ReLU activation functions, except for the last layer, which uses Softmax for outputing the action probabilities. The input is a 34-dimensional vector representing the agent's observed state. Each hidden layer has 128 units (by default), and the output of the network is a 6-dimensional vector representing action probabilities. 
+  - The critic network (34→128→128→128→128→1) is the same as above, but it has 4 hidden layers, and it outputs 1 value (without using Softmax), representing the estimated value of being in the current state. 
+  - Inspiration from: [GeeksforGeeks](https://www.geeksforgeeks.org/machine-learning/actor-critic-algorithm-in-reinforcement-learning/) and [HuggingFace](https://huggingface.co/blog/deep-rl-a2c) for base implementation,  [Gymnasium](https://gymnasium.farama.org/v1.1.1/tutorials/gymnasium_basics/vector_envs_tutorial/) and [Medium article](https://shivang-ahd.medium.com/advantage-actor-critic-a2c-understanding-the-magic-of-reinforcement-learning-3515fce988a4) for learning about entropy.
+
+Similarly, weights and logs are stored under `src/outputs/`:
+
+- Weights:
+  - `actor.npz`
+  - `critic.npz`
+  - `reinforce.npz`
+- Logs:
+  - `a2c_training.csv`
+  - `reinforce_training.csv`
+
+## PPO (TODO...)
+
+```sh
+python -m src.models.ppo.train
+```
+
+- **PPO:** description
+
+## Model Evaluation
+
+Finally, after training each model, evaluate them models by using:
+
+```sh
+python -m src.evaluate
 ```

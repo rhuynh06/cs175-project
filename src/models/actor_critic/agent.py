@@ -50,7 +50,6 @@ class A2C(torch.nn.Module):
             torch.nn.Linear(h_size, h_size),
             torch.nn.ReLU(),
             torch.nn.Linear(h_size, action_dim),
-            torch.nn.ReLU(),
             torch.nn.Softmax(dim=0) # output probabilities
         ).to(self.device)
 

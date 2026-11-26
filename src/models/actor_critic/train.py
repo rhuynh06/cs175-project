@@ -135,11 +135,12 @@ def main():
 
         # test (deterministic)
         total_reward = test(a2c, episodes=1, explore=False)
-        print("total reward for test episode:", total_reward)
+        print("total reward for deterministic test episode:", total_reward)
 
         # test (stochastic)
-        total_reward = test(a2c, 50, explore=True)
-        print("total reward for test episode:", total_reward)
+        N = 50
+        total_reward = test(a2c, N, explore=True)
+        print(f"total reward for {N} stochastic test episode:", total_reward)
 
 
         # compare with stablebaselines3

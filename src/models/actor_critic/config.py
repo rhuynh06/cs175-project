@@ -9,7 +9,7 @@ HIDDEN_SIZE = 128
 ACTOR_LR = 0.001
 CRITIC_LR = 0.005
 GAMMA = 0.9 # discount factor
-ENTROPY_COEF = 0.9
+ENTROPY_COEF = 0.9 # high value to encourage exploration
 
 GRID_SIZE = 5
 MAX_STEPS = 100
