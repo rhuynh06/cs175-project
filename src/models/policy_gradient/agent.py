@@ -8,9 +8,10 @@ import torch.optim as optim
 from pathlib import Path
 from torch.distributions import Categorical
 from collections import deque
+import tqdm
 
-from src.models.policy_gradient import config
 from src.environment import MCEnv
+from src.models.policy_gradient import config
 from src.utils.training_utils import TrainingLog
 
 
@@ -41,14 +42,14 @@ class PolicyNetwork(nn.Module):
 
         # activation funcs
         self.relu = nn.ReLU()
-        self.softmax = nn.Softmax(dim=1)
+        self.softmax = nn.Softmax(dim=0)
 
     def forward(self, x : torch.Tensor) -> torch.Tensor:
         """
         Pass x through the policy network: fc1 -> relu -> fc2 -> relu -> fc3 -> softmax
 
         params
-            x   : state / observation vector, with 64 features / dims
+            x   : state / observation vector, with 34 features (s_size,)
         returns
             out : tensor representing action probabilitites
         """
@@ -75,24 +76,25 @@ class PolicyNetwork(nn.Module):
         returns
             action        : action to take based on the given state / observation
             log_prob      : log of the probability of that action
+            entropy       : entropy of picking action
         """
         assert state.shape == (self.s_size,), f"state shape {state.shape} needs to be of shape ({self.s_size},)"
 
-        # convert numpy state to (1, s_size) tensor
-        state = torch.from_numpy(state).unsqueeze(0).to(self.device)
+        # convert numpy state to (s_size,) tensor
+        state = torch.from_numpy(state).to(self.device)
         # get action probabiltites
         action_probs = self.forward(state).cpu()
 
         # deterministic action
         if deterministic:
-            return np.argmax(action_probs), 0
+            return np.argmax(action_probs), 0, 0
 
         # sample action using probability distribution
         m = Categorical(action_probs) # probability distribution
         action = m.sample()
 
         # return action, log probability of that action
-        return action.item(), m.log_prob(action)
+        return action.item(), m.log_prob(action), m.entropy()
 
     @torch.no_grad()
     def save(self, path : Path) -> None:
@@ -132,26 +134,36 @@ class PolicyNetwork(nn.Module):
 class PG:
     """ REINFORCE trainer wrapper updating PolicyNetwork at the end of each episode. """
     def __init__(self,
-                 s_size : int=config.STATE_DIM,
-                 a_size : int=config.ACTION_DIM,
-                 h_size : int=config.HIDDEN_SIZE,
-                 lr     : float=config.LR,
-                 gamma  : float=config.GAMMA,
-                 device : str="cpu") -> None:
+                 env            : MCEnv,
+                 s_size         : int=config.STATE_DIM,
+                 a_size         : int=config.ACTION_DIM,
+                 h_size         : int=config.HIDDEN_SIZE,
+                 lr             : float=config.LR,
+                 gamma          : float=config.GAMMA,
+                 entropy_coef   : float=config.ENTROPY_COEF,
+                 device         : str="cpu") -> None:
         """
         params
-            s_size : state dimension size
-            a_size : action dimension size
-            h_size : number of hidden units in the policy NN
-            lr     : learning rate for optimizer
-            gamma  : discount factor for rewards
-            device : "cuda:0" or "cpu"
+            env             : the minecraft environment
+            s_size          : state dimension size
+            a_size          : action dimension size
+            h_size          : number of hidden units in the policy NN
+            lr              : learning rate for optimizer
+            gamma           : discount factor for rewards
+            entropy_coef    : entropy coefficient
+            device          : "cuda:0" or "cpu"
         """
+        self.env = env
         self.gamma = gamma
+        self.entropy_coef = entropy_coef
         self.device = torch.device(device)
 
         self.policy = PolicyNetwork(s_size=s_size, a_size=a_size, h_size=h_size, device=device).to(self.device)
         self.optimizer = optim.Adam(self.policy.parameters(), lr=lr) # use Adam optimizer
+
+    def __del__(self):
+        """ close the minecraft environment upon deletion """
+        self.env.close()
 
     def act(self,
             observation : np.ndarray, *,
@@ -165,48 +177,46 @@ class PG:
         returns
             action      : the action to take
         """
-        action, _ = self.policy.act(observation, deterministic=not explore)
+        action, _, _ = self.policy.act(observation, deterministic=not explore)
         return action
 
     def train(self,
-              env : MCEnv,
-              n_training_episodes : int=config.TRAIN_EPISODES,
-              max_t : int=config.MAX_STEPS,
-              log_path : Path=config.LOG_PATH) -> list[float]:
+              n_episodes : int=config.TRAIN_EPISODES,
+              log_interval : int=config.LOG_EVERY,
+              log_path : Path=None) -> list[int]:
         """
         Runs the REINFORCE algorithm.
 
         params
-            env                 : the Minecraft environment
-            n_training_episodes : number of epochs / episodes for training
-            max_t               : max steps per episode
-            log_path            : filepath where to store the training log
+            n_episodes      : number of epochs / episodes for training
+            log_interval    : log after this many steps
+            log_path        : filepath where to store the training log
         returns
-            scores              : list of total reward per episode
+            scores          : list of total reward per episode
         """
-        log = TrainingLog(log_path, config.LOG_EVERY)
+        log = TrainingLog(path=log_path, every=log_interval)
         scores = []
 
         # implement REINFORCE discounted reward-to-go training loop
-        for episode in range(n_training_episodes):
+        for episode in tqdm.tqdm(range(n_episodes), desc="REINFORCE training loop"):
             saved_log_probs = []
+            saved_entropies = []
             rewards = []
-            state, info = env.reset()
+            state, info = self.env.reset()
+            done = False
 
             # generate an episode (S,A,R...,S,A,R) following the given policy
-            for step in range(max_t):
-                action, log_prob = self.policy.act(state)
+            while not done:
+                action, log_prob, entropy = self.policy.act(state)
                 saved_log_probs.append(log_prob)
-                state, reward, terminated, truncated, info = env.step(action)
+                saved_entropies.append(entropy)
+                state, reward, terminated, truncated, info = self.env.step(action)
                 rewards.append(reward)
-
-                if terminated or truncated:
-                    break
-
+                done = terminated or truncated
             scores.append(sum(rewards))
 
             # calculate the discounted returns at each timestep
-            returns = deque(maxlen=max_t) # deque instead of list to reduce the time complexity
+            returns = deque(maxlen=self.env.max_steps) # deque instead of list to reduce the time complexity
             n_steps = len(rewards)
 
             for t in range(n_steps)[::-1]:
@@ -214,27 +224,29 @@ class PG:
                 returns.appendleft(rewards[t] + self.gamma * disc_return_t) # sum of the gamma-discounted return at time t (G_t) + the reward at time t
 
             # standardization for training stability
-            eps = np.finfo(np.float32).eps.item() # machine epsilon
+            eps = np.finfo(state.dtype).eps.item() # machine epsilon
 
             # eps is added to the standard deviation of the returns to avoid numerical instabilities
             returns = torch.tensor(returns)
-            returns = (returns - returns.mean()) / (returns.std(unbiased=False) + eps) # standard deviation >= 0
+            returns = (returns - returns.mean()) / (returns.std(unbiased=False) + eps) # standard deviation is >= 0
 
             # calculate loss
             policy_loss = []
-            for log_prob, disc_return in zip(saved_log_probs, returns):
-                policy_loss.append(-log_prob * disc_return)
-            policy_loss = torch.cat(policy_loss).sum()
+            for log_prob, disc_return, entropy in zip(saved_log_probs, returns, saved_entropies):
+                policy_loss.append(-log_prob * disc_return - self.entropy_coef * entropy)
+            policy_loss = torch.stack(policy_loss).sum()
 
             # gradient descent to optimize our policy
             self.optimizer.zero_grad()
-            policy_loss.backward()  # calculate gradient
-            self.optimizer.step() # update weights
+            policy_loss.backward() # calculate gradient
+            self.optimizer.step()  # update weights
 
-            # print results
-            log.record(episode + 1, n_training_episodes, scores[-1], info, truncated, epsilon=np.NaN)
+            # record results
+            log.record(episode+1, n_episodes, scores[-1], info, truncated, epsilon=np.NaN)
 
+        # close the training log
         log.close()
+
         return scores
 
     @torch.no_grad()

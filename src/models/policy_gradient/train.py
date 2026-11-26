@@ -7,16 +7,26 @@ def main():
     """ Train REINFORCE on MCEnv and save weights (`python -m src.models.policy_gradient.train`). """
     env = MCEnv(map_name=config.MAP_NAME, mode=config.MODE, max_steps=config.MAX_STEPS)
     try:
-        agent = PG(
+        pg = PG(
+            env=env,
             s_size=config.STATE_DIM,
             a_size=config.ACTION_DIM,
             h_size=config.HIDDEN_SIZE,
             lr=config.LR,
             gamma=config.GAMMA,
         )
-        agent.train(env, n_training_episodes=config.TRAIN_EPISODES, max_t=config.MAX_STEPS)
-        agent.save(config.MODEL_PATH)
-        print(f"Saved REINFORCE weights to {config.MODEL_PATH}")
+
+        # load weights
+        # pg.load(config.MODEL_PATH) # comment out if training from scratch
+
+        # train
+        scores = pg.train(n_episodes=5000, log_path=config.LOG_PATH)
+                                    # config.TRAIN_EPISODES
+
+        # save weights
+        pg.save(config.MODEL_PATH)
+        # print(f"Saved REINFORCE weights to {config.MODEL_PATH}")
+
     finally:
         env.close()
 

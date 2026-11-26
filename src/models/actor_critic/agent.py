@@ -105,11 +105,11 @@ class A2C(torch.nn.Module):
             log_path : Path=None) -> list[int]:
         """
         params
-            n_episodes : how many episodes to use for training
-            log_interval : log after this many steps
-            log_path : path where to store the training log
+            n_episodes      : how many episodes to use for training
+            log_interval    : log after this many steps
+            log_path        : path where to store the training log
         returns
-            scores : list of the total rewards per episode
+            scores          : list of the total rewards per episode
         """
         log = TrainingLog(path=log_path, every=log_interval)
         success = 0
