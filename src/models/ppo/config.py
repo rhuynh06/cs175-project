@@ -1,9 +1,10 @@
 from pathlib import Path
 
+from src.environment import STATE_DIM                       # 34
+from src.environment import ACTION_SPACE_SIZE as ACTION_DIM  # 6
+
 MAP_NAME = "easy_cave"
 MODE = "fast_sim"
-STATE_DIM = 34
-ACTION_DIM = 6
 HIDDEN_SIZE = 64
 
 MAX_STEPS = 100

@@ -12,12 +12,14 @@ from src.models.q_learning.agent import QLearningAgent
 from src.models.dqn.agent import DQN
 from src.models.policy_gradient.agent import PG
 from src.models.actor_critic.agent import A2C
+from src.models.ppo.agent import PPOAgent
 
 # config files
 from src.models.q_learning import config
 from src.models.dqn import config as dqn_config
 from src.models.policy_gradient import config as pg_config
 from src.models.actor_critic import config as a2c_config
+from src.models.ppo import config as ppo_config
 
 # training utils
 from src.utils.training_utils import cave_metadata
@@ -121,6 +123,7 @@ def main():
         pg_path = pg_config.MODEL_PATH
         a_path = a2c_config.ACTOR_WEIGHT_PATH
         c_path = a2c_config.CRITIC_WEIGHT_PATH
+        ppo_path = ... # TODO
 
         # Q-Learning Agent
         if q_path.exists():
@@ -136,17 +139,21 @@ def main():
 
         # REINFORCE Agent
         if pg_path.exists():
-            agent = PG() # defaults are set to values config
+            agent = PG(env=env) # defaults are set to values config
             agent.load(pg_path)
             agents["pg"] = agent
 
         # A2C Agent
         if a_path.exists() and c_path.exists():
-            agent = A2C() # defaults are set to values config
+            agent = A2C(env=env) # defaults are set to values config
             agent.load(a_path, c_path)
             agents["a2c"] = agent
 
-        # TODO: PPO, etc.
+        # PPO Agent # TODO!!!
+        if ppo_path.exists():
+            agent = PPOAgent(env=env) # defaults are set to values config
+            agent.load(a_path, c_path)
+            agents["a2c"] = agent
 
         # if craftground mode, setup OpenCV viewer
         if env.mode == "craftground":

@@ -21,9 +21,19 @@ class ActorCriticNetwork(nn.Module):
         self.actor_head = nn.Linear(h_size, a_size)
         self.critic_head = nn.Linear(h_size, 1)
 
+        # activation functions
+        self.relu = nn.ReLU()
+        self.softmax = nn.Softmax(dim=-1)
+
     def forward(self, x):
-        # TODO: shared_fc1 + relu, shared_fc2 + relu, then return (F.softmax(actor_head(x), dim=-1), critic_head(x))
-        raise NotImplementedError
+        # shared_fc1 + relu, shared_fc2 + relu, then return (F.softmax(actor_head(x), dim=-1), critic_head(x))
+        out = self.shared_fc1(x)
+        out = self.relu(out)
+
+        out = self.shared_fc2(out)
+        out = self.relu(out)
+
+        return self.softmax(self.actor_head(out)), self.critic_head(out)
 
 
 class PPOAgent:
@@ -57,10 +67,12 @@ class PPOAgent:
         # then optimize the clipped actor objective + critic MSE loss - entropy bonus
         raise NotImplementedError
 
+    @torch.no_grad()
     def save(self, path):
         path.parent.mkdir(parents=True, exist_ok=True)
         torch.save(self.net.state_dict(), path)
 
+    @torch.no_grad()
     def load(self, path):
         self.net.load_state_dict(torch.load(path, map_location=self.device))
 

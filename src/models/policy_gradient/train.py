@@ -24,7 +24,7 @@ def main():
 
         # save weights
         pg.save(config.MODEL_PATH)
-        # print(f"Saved REINFORCE weights to {config.MODEL_PATH}")
+        print(f"Saved REINFORCE weights to {config.MODEL_PATH}")
 
     finally:
         env.close()

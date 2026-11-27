@@ -219,7 +219,7 @@ class A2C(torch.nn.Module):
     @torch.no_grad()
     def load(self, actor_weight_path : str | Path, critic_weight_path : str | Path):
         """
-        Load Actor and Critic parameters from an npz file,
+        Load Actor and Critic parameters from npz files,
         Assumes current a2c instance has the same amount of
         weights as what was saved
         """
