@@ -139,19 +139,19 @@ def main():
 
         # REINFORCE Agent
         if pg_path.exists():
-            agent = PG(env=env) # defaults are set to values config
+            agent = PG(env=env)
             agent.load(pg_path)
             agents["pg"] = agent
 
         # A2C Agent
         if a_path.exists() and c_path.exists():
-            agent = A2C(env=env) # defaults are set to values config
+            agent = A2C(env=env)
             agent.load(a_path, c_path)
             agents["a2c"] = agent
 
         # PPO Agent # TODO!!!
         if ppo_path.exists():
-            agent = PPOAgent(env=env) # defaults are set to values config
+            agent = PPOAgent(env=env)
             agent.load(a_path, c_path)
             agents["a2c"] = agent
 

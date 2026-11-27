@@ -19,8 +19,9 @@ def cave_metadata(env):
 
 class TrainingLog:
     """ Record each training episode and summarize recent progress. """
-    def __init__(self, path=None, every=100):
+    def __init__(self, path=None, every=100, disp=True):
         self.every = every
+        self.disp = disp
         self.recent = []
         self.file = None
         self.writer = None
@@ -41,6 +42,10 @@ class TrainingLog:
         if self.writer:
             self.writer.writerow(row)
             self.file.flush()
+
+        if not self.disp:
+            return
+        
         self.recent.append(row)
         if episode % self.every == 0 or episode == episodes:
             print(f"\rEpisode {episode}/{episodes} | " # \r to overwrite tdqm progress bars

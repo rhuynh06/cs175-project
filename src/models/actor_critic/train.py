@@ -143,7 +143,7 @@ def main():
 
 
         # # compare with stablebaselines3
-        test_baseline(env)
+        # test_baseline(env)
 
     finally:
         env.close()
