@@ -11,20 +11,18 @@ from src.models.actor_critic import config
 
 class A2C(torch.nn.Module):
     def __init__(self, 
-                 env : MCEnv,
-                 state_dim  : int = config.STATE_DIM,   # 34
-                 action_dim : int = config.ACTION_DIM,  # 6
-                 h_size : int = config.HIDDEN_SIZE,     # 128
-                 device : str = "cpu",
-                 actor_lr  : float = config.ACTOR_LR,
-                 critic_lr : float = config.CRITIC_LR,
-                 entropy_coef : float = config.ENTROPY_COEF,
-                 gamma : float = config.GAMMA):
+                 s_size         : int = config.STATE_DIM,  # 34
+                 a_size         : int = config.ACTION_DIM,  # 6
+                 h_size         : int = config.HIDDEN_SIZE, # 128
+                 device         : str = "cpu",
+                 actor_lr       : float = config.ACTOR_LR,
+                 critic_lr      : float = config.CRITIC_LR,
+                 entropy_coef   : float = config.ENTROPY_COEF,
+                 gamma          : float = config.GAMMA):
         """
         parameters
-            env         : the minecraft environment
-            state_dim   : observation (state) space, dim of state vector from env
-            action_dim  : action space, how many possible actions are available
+            s_size      : observation (state) space, dim of state vector from env
+            a_size      : action space, how many possible actions are available
             h_size      : number of neurons per hidden layer (4 for now)
             device      : device to run on
             actor_lr    : actor nn learning rate
@@ -34,28 +32,25 @@ class A2C(torch.nn.Module):
 
         super().__init__()
 
-        self.env = env
         self.device = torch.device(device)
-        self.actor_lr  = actor_lr
-        self.critic_lr = critic_lr
         self.entropy_coef = entropy_coef
         self.gamma = gamma
 
         # policy (action | state)
         self.actor = torch.nn.Sequential(
-            torch.nn.Linear(state_dim, h_size),
+            torch.nn.Linear(s_size, h_size),
             torch.nn.ReLU(),
             torch.nn.Linear(h_size, h_size),
             torch.nn.ReLU(),
             torch.nn.Linear(h_size, h_size),
             torch.nn.ReLU(),
-            torch.nn.Linear(h_size, action_dim),
+            torch.nn.Linear(h_size, a_size),
             torch.nn.Softmax(dim=0) # output probabilities
         ).to(self.device)
 
         # V (state)
         self.critic = torch.nn.Sequential(
-            torch.nn.Linear(state_dim, h_size),
+            torch.nn.Linear(s_size, h_size),
             torch.nn.ReLU(),
             torch.nn.Linear(h_size, h_size),
             torch.nn.ReLU(),
@@ -67,12 +62,8 @@ class A2C(torch.nn.Module):
         ).to(self.device)
 
         # optimizers
-        self.actor_optim  = torch.optim.RMSprop(self.actor.parameters(),  lr=self.actor_lr)
-        self.critic_optim = torch.optim.RMSprop(self.critic.parameters(), lr=self.actor_lr)
-
-    def __del__(self):
-        """ close the minecraft environment upon deletion """
-        self.env.close()
+        self.actor_optim  = torch.optim.RMSprop(self.actor.parameters(),  lr=actor_lr)
+        self.critic_optim = torch.optim.RMSprop(self.critic.parameters(), lr=critic_lr)
     
     def forward(self, observation : np.ndarray) -> tuple[torch.Tensor, torch.Tensor]:
         """
@@ -81,7 +72,7 @@ class A2C(torch.nn.Module):
         params
             observation : observed state from MCEnv environment
         returns
-            action_prob : action probabilities of shape (action_dim,)
+            action_prob : action probabilities of shape (a_size,)
             state_value : scalar value of being in the observed state
         """
         x = torch.Tensor(observation).to(self.device)
@@ -100,18 +91,21 @@ class A2C(torch.nn.Module):
         return action
 
     def train(self,
+            env : MCEnv,
             n_episodes : int=config.TRAIN_EPISODES,
             log_interval : int=config.LOG_EVERY,
-            log_path : Path=None) -> list[int]:
+            log_path : Path=None,
+            disp : bool=True) -> list[int]:
         """
         params
             n_episodes      : how many episodes to use for training
             log_interval    : log after this many steps
             log_path        : path where to store the training log
+            disp            : if True, prints training log
         returns
             scores          : list of the total rewards per episode
         """
-        log = TrainingLog(path=log_path, every=log_interval)
+        log = TrainingLog(path=log_path, every=log_interval, disp=disp)
         success = 0
         fail = 0
 
@@ -119,7 +113,7 @@ class A2C(torch.nn.Module):
 
         # training loop
         for episode in tqdm.tqdm(range(n_episodes), desc="A2C training loop"):
-            state, info = self.env.reset()
+            state, info = env.reset()
             state = torch.from_numpy(state)
             done = False
             episode_reward = 0.0
@@ -132,7 +126,7 @@ class A2C(torch.nn.Module):
                 action = m.sample()
     
                 # environment step
-                next_state, reward, terminated, truncated, info = self.env.step(action)
+                next_state, reward, terminated, truncated, info = env.step(action)
                 next_state = torch.from_numpy(next_state)
                 done = terminated or truncated
 

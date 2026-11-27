@@ -11,43 +11,38 @@ from src.evaluate import CraftGroundViewer
 from stable_baselines3 import A2C as sb_A2C
 
 
-def train(x : MCEnv | A2C,
-        episodes : int=config.TRAIN_EPISODES,
+def train(a2c : A2C,
+        env : MCEnv,
+        n_episodes : int=config.TRAIN_EPISODES,
         log_interval : int=config.LOG_EVERY,
-        log_path : Path=None) -> A2C:
+        log_path : Path=None) -> list[int]:
     """
     Wrapper to train the A2C agent
 
     params
         x : the minecraft environment, or an existing A2C model
-        episodes : how many episodes to use for training
+        n_episodes : how many episodes to use for training
         log_interval : how often to log
         log_path : path where to store the training log
     returns
-        a2c : the A2C model after training
+        scores : list of each episode's total reward
     """
-    if type(x) == MCEnv: # create a new A2C model
-        a2c = A2C(x)
-    elif type(x) == A2C: # existing A2C model
-        a2c = x
-    else:
-        raise ValueError("Invalid parameter type for x (must be MCEnv or A2C)")
-
     # train
-    scores = a2c.train(episodes, log_interval, log_path)
-    return a2c, scores
+    scores = a2c.train(env, n_episodes, log_interval, log_path)
+    return scores
 
 
 @torch.no_grad()
-def test(policy : A2C,
-        episodes : int=config.EVAL_EPISODES,
-        max_steps : int=config.MAX_STEPS,
-        explore : bool=True) -> int:
+def test(a2c        : A2C,
+        env         : MCEnv,
+        n_episodes  : int=config.EVAL_EPISODES,
+        max_steps   : int=config.MAX_STEPS,
+        explore     : bool=True) -> int:
     """
     Tests the agent, displays progress using CraftGroundViewer
 
     params
-        episodes  : how many episodes to test over
+        n_episodes  : how many episodes to test over
         max_steps : max steps per episode
         explore   : if True, follow stochastic policy, otherwise deterministic
     returns
@@ -58,18 +53,18 @@ def test(policy : A2C,
     total_reward = 0
 
     viewer = CraftGroundViewer()
-    viewer.show(policy.env, "A2C", 0, 0)
+    viewer.show(env, "A2C", 0, 0)
 
     # go through episodes
-    for episode in range(episodes):
-        state, _ = policy.env.reset()
+    for episode in range(n_episodes):
+        state, _ = env.reset()
         for step in range(max_steps):
             # choose action
-            action = policy.act(state, explore=explore)
+            action = a2c.act(state, explore=explore)
             # print(action)
 
             # step
-            next_state, reward, terminated, truncated, _ = policy.env.step(action)
+            next_state, reward, terminated, truncated, _ = env.step(action)
             total_reward += reward
             state = next_state
 
@@ -78,7 +73,7 @@ def test(policy : A2C,
                 success, fail = _display(reward, success, fail)
 
             # visualize
-            viewer.show(policy.env, "A2C", episode, step)
+            viewer.show(env, "A2C", episode, step)
 
             # stop
             if terminated or truncated:
@@ -89,10 +84,10 @@ def test(policy : A2C,
     return total_reward
 
 
-def test_baseline(env : MCEnv,
-                  num_episodes : int=config.EVAL_EPISODES,
-                  num_steps : int=config.MAX_STEPS):
-    """ Test and visualize A2C from stablebaseline3. """
+def test_baseline(env           : MCEnv,
+                  n_episodes    : int=config.EVAL_EPISODES,
+                  num_steps     : int=config.MAX_STEPS):
+    """ Helper function to test and visualize A2C from stablebaseline3. """
     # train
     sb = sb_A2C("MlpPolicy", env)
     sb.learn(num_steps)
@@ -103,7 +98,7 @@ def test_baseline(env : MCEnv,
     viewer = CraftGroundViewer()
     viewer.show(env, "a2c", "test", 0)
 
-    for episode in range(num_episodes):
+    for episode in range(n_episodes):
         total = 0
         state, _ = env.reset()
         for step in range(num_steps):
@@ -123,30 +118,32 @@ def main():
     try:
         # initialize
         env = MCEnv(max_steps=config.MAX_STEPS)
+        a2c = A2C()
 
         # load weights
         # a2c.load(config.ACTOR_WEIGHT_PATH, config.CRITIC_WEIGHT_PATH) # comment out if training from scratch
 
         # train
-        a2c, scores = train(env, episodes=1000, log_path=config.LOG_PATH)
+        scores = train(a2c, env, n_episodes=config.TRAIN_EPISODES, log_path=config.LOG_PATH)
 
         # save weights
         a2c.save(config.ACTOR_WEIGHT_PATH, config.CRITIC_WEIGHT_PATH)
         print(f"Saved Actor  network weights to: {config.ACTOR_WEIGHT_PATH}")
         print(f"Saved Critic network weights to: {config.CRITIC_WEIGHT_PATH}")
 
+
         # # test (deterministic)
-        # total_reward = test(a2c, episodes=1, explore=False)
+        # total_reward = test(a2c, env, n_episodes=1, explore=False)
         # print("total reward for deterministic test episode:", total_reward)
 
         # # test (stochastic)
         # N = 50
-        # total_reward = test(a2c, N, explore=True)
+        # total_reward = test(a2c, env, n_episodes=N, explore=True)
         # print(f"total reward for {N} stochastic test episode:", total_reward)
 
 
         # # compare with stablebaselines3
-        # test_baseline(env)
+        test_baseline(env)
 
     finally:
         env.close()

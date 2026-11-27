@@ -7,7 +7,7 @@ DISPLAY = False # true means print debug info (when agent succeeds / fails)
 
 HIDDEN_SIZE = 128
 ACTOR_LR = 0.001
-CRITIC_LR = 0.005
+CRITIC_LR = 0.001
 GAMMA = 0.9 # discount factor
 ENTROPY_COEF = 0.9 # high value to encourage exploration
 

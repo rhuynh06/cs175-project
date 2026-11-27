@@ -135,7 +135,7 @@ def test_model_skeletons_instantiate():
         assert len(dqn_agent.replay_buffer) == 1
 
         pg_agent = PG(s_size=env.obs_dim, a_size=env.action_space.n)
-        a2c_agent = A2C(state_dim=env.obs_dim, action_dim=env.action_space.n, h_size=64)
+        a2c_agent = A2C(s_size=env.obs_dim, a_size=env.action_space.n, h_size=64)
         ppo_agent = PPOAgent(s_size=env.obs_dim, a_size=env.action_space.n)
         assert pg_agent.policy is not None
         assert a2c_agent.actor is not None

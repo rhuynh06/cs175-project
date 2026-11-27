@@ -8,7 +8,6 @@ def main():
     env = MCEnv(map_name=config.MAP_NAME, mode=config.MODE, max_steps=config.MAX_STEPS)
     try:
         pg = PG(
-            env=env,
             s_size=config.STATE_DIM,
             a_size=config.ACTION_DIM,
             h_size=config.HIDDEN_SIZE,
@@ -20,7 +19,7 @@ def main():
         # pg.load(config.MODEL_PATH) # comment out if training from scratch
 
         # train
-        scores = pg.train(n_episodes=config.TRAIN_EPISODES, log_path=config.LOG_PATH)
+        scores = pg.train(env, n_episodes=config.TRAIN_EPISODES, log_path=config.LOG_PATH)
 
         # save weights
         pg.save(config.MODEL_PATH)

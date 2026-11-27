@@ -134,7 +134,6 @@ class PolicyNetwork(nn.Module):
 class PG:
     """ REINFORCE trainer wrapper updating PolicyNetwork at the end of each episode. """
     def __init__(self,
-                 env            : MCEnv,
                  s_size         : int=config.STATE_DIM,
                  a_size         : int=config.ACTION_DIM,
                  h_size         : int=config.HIDDEN_SIZE,
@@ -144,7 +143,6 @@ class PG:
                  device         : str="cpu") -> None:
         """
         params
-            env             : the minecraft environment
             s_size          : state dimension size
             a_size          : action dimension size
             h_size          : number of hidden units in the policy NN
@@ -153,17 +151,12 @@ class PG:
             entropy_coef    : entropy coefficient
             device          : "cuda:0" or "cpu"
         """
-        self.env = env
         self.gamma = gamma
         self.entropy_coef = entropy_coef
         self.device = torch.device(device)
 
         self.policy = PolicyNetwork(s_size=s_size, a_size=a_size, h_size=h_size, device=device).to(self.device)
         self.optimizer = optim.Adam(self.policy.parameters(), lr=lr) # use Adam optimizer
-
-    def __del__(self):
-        """ close the minecraft environment upon deletion """
-        self.env.close()
 
     def act(self,
             observation : np.ndarray, *,
@@ -181,20 +174,24 @@ class PG:
         return action
 
     def train(self,
-              n_episodes : int=config.TRAIN_EPISODES,
-              log_interval : int=config.LOG_EVERY,
-              log_path : Path=None) -> list[int]:
+              env           : MCEnv,
+              n_episodes    : int=config.TRAIN_EPISODES,
+              log_interval  : int=config.LOG_EVERY,
+              log_path      : Path=None,
+              disp          : bool=True) -> list[int]:
         """
         Runs the REINFORCE algorithm.
 
         params
+            env             : the minecraft environment
             n_episodes      : number of epochs / episodes for training
             log_interval    : log after this many steps
             log_path        : filepath where to store the training log
+            disp            : if True, prints training log
         returns
             scores          : list of total reward per episode
         """
-        log = TrainingLog(path=log_path, every=log_interval)
+        log = TrainingLog(path=log_path, every=log_interval, disp=disp)
         scores = []
 
         # implement REINFORCE discounted reward-to-go training loop
@@ -202,7 +199,7 @@ class PG:
             saved_log_probs = []
             saved_entropies = []
             rewards = []
-            state, info = self.env.reset()
+            state, info = env.reset()
             done = False
 
             # generate an episode (S,A,R...,S,A,R) following the given policy
@@ -210,13 +207,13 @@ class PG:
                 action, log_prob, entropy = self.policy.act(state)
                 saved_log_probs.append(log_prob)
                 saved_entropies.append(entropy)
-                state, reward, terminated, truncated, info = self.env.step(action)
+                state, reward, terminated, truncated, info = env.step(action)
                 rewards.append(reward)
                 done = terminated or truncated
             scores.append(sum(rewards))
 
             # calculate the discounted returns at each timestep
-            returns = deque(maxlen=self.env.max_steps) # deque instead of list to reduce the time complexity
+            returns = deque(maxlen=env.max_steps) # deque instead of list to reduce the time complexity
             n_steps = len(rewards)
 
             for t in range(n_steps)[::-1]:
