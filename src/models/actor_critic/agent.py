@@ -45,7 +45,7 @@ class A2C(torch.nn.Module):
             torch.nn.Linear(h_size, h_size),
             torch.nn.ReLU(),
             torch.nn.Linear(h_size, a_size),
-            torch.nn.Softmax(dim=0) # output probabilities
+            torch.nn.Softmax(dim=-1) # output probabilities
         ).to(self.device)
 
         # V (state)
@@ -75,7 +75,7 @@ class A2C(torch.nn.Module):
             action_prob : action probabilities of shape (a_size,)
             state_value : scalar value of being in the observed state
         """
-        x = torch.Tensor(observation).to(self.device)
+        x = torch.from_numpy(observation).to(self.device)
         action_prob  = self.actor(x)
         state_value = self.critic(x)
         return action_prob, state_value

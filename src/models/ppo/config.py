@@ -14,7 +14,10 @@ SEED = 50
 
 LR = 3e-4
 GAMMA = 0.99
+ENTROPY_COEF = 0.1
 CLIP_EPS = 0.2
+BATCH_SIZE = 256
+ROLLOUT_SIZE = 128
 
 MODEL_PATH = Path(__file__).resolve().parents[2] / "outputs" / "ppo.pt"
 LOG_EVERY = 100

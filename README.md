@@ -112,6 +112,10 @@ python -m src.models.ppo.train
 ```
 
 - **PPO:** description
+  - inspo:
+  - [GeeksforGeeks](https://www.geeksforgeeks.org/machine-learning/a-brief-introduction-to-proximal-policy-optimization/)
+  - [HuggingFace](https://huggingface.co/blog/deep-rl-ppo)
+  - [OpenAI Pseudocode](https://spinningup.openai.com/en/latest/algorithms/ppo.html#pseudocode)
 
 ## Model Evaluation
 
