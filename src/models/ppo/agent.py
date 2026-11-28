@@ -76,6 +76,7 @@ class PPOAgent:
         clip_eps        : float=config.CLIP_EPS,
         batch_size      : int=config.BATCH_SIZE,
         rollout_size    : int=config.ROLLOUT_SIZE,
+        epochs          : int=config.EPOCHS,
         device          : str="cpu"
     ):
         """
@@ -89,6 +90,7 @@ class PPOAgent:
             clip_eps        : clip range, controls how much the new policy can deviate from the old one
             batch_size      : number of samples processed together in a gradient update
             rollout_size    : number of environment steps collected in each rollout
+            epochs          : number of epochs to update network
             device          : "cuda:0" or "cpu"
         """
         # unlike REINFORCE (1 update per episode, can jump too far on noisy returns), PPO saves old_log_prob
@@ -102,6 +104,7 @@ class PPOAgent:
         self.clip_eps = clip_eps
         self.batch_size = batch_size
         self.rollout_size = rollout_size
+        self.epochs = epochs
 
         self.device = torch.device(device)
 
@@ -220,7 +223,45 @@ class PPOAgent:
         returns = (returns - returns.mean()) / (returns.std(unbiased=False) + eps) # standard deviation is >= 0
 
         return returns
-        
+
+    def update(self, # TODO fill out desc
+            n_steps         : int,
+            states          : torch.Tensor,
+            actions         : torch.Tensor,
+            old_log_probs   : torch.Tensor,
+            returns         : torch.Tensor,
+            advantages      : torch.Tensor) -> torch.Tensor:
+        """ 1 update epoch , returns the loss """
+        for start_step in range(0, n_steps, self.batch_size):
+            end_step = start_step + self.batch_size
+
+            # get current policy
+            action_probs, state_value = self.net(states[start_step : end_step]) # (batch,6), (batch,1)
+            m = Categorical(action_probs)
+            log_probs = m.log_prob(actions[start_step : end_step])
+
+            # ratio = current_policy / old_policy == e^(log_current_policy - log_old_policy)
+            ratios = torch.exp(log_probs - old_log_probs[start_step : end_step]) # (batch,)
+
+            # actor loss is the clipped surrogate objective
+            unclipped = ratios * advantages[start_step : end_step]
+            clipped = torch.clip(ratios, min=1-self.clip_eps, max=1+self.clip_eps) * advantages[start_step : end_step]
+            actor_loss = - torch.mean(torch.minimum(unclipped, clipped)) - self.entropy_coef * torch.mean(m.entropy())
+
+            # critic loss is MSE
+            state_value = state_value.squeeze(1) # (batch,1) to (batch,)
+            critic_loss = torch.nn.MSELoss()(state_value, returns[start_step : end_step])
+
+            # record loss
+            loss = actor_loss + critic_loss
+
+            # gradient descent
+            self.optimizer.zero_grad()
+            loss.backward() # shared actor and critic networks
+            self.optimizer.step()
+
+        return loss.detach()
+    
 
     def train(self,
             env           : MCEnv,
@@ -269,53 +310,29 @@ class PPOAgent:
                     state = torch.from_numpy(state)
 
 
-            # compute discounted returns at each timestep
-            returns = self.calc_returns(rewards)
+                # compute discounted returns at each timestep
+                returns = self.calc_returns(rewards)
 
 
-            # convert lists of tensors to tensor for batch updates
-            states = torch.stack(states[:self.rollout_size]) # shape (rollout_size=128, state_dim=34)
-            actions = torch.stack(actions)
-            # rewards = torch.tensor(rewards)
-            old_log_probs = torch.stack(old_log_probs)
-            value_estimates = torch.stack(value_estimates)
+                # convert lists of tensors to tensor for batch updates
+                states = torch.stack(states[:self.rollout_size]) # shape (rollout_size=128, state_dim=34)
+                actions = torch.stack(actions)
+                # rewards = torch.tensor(rewards)
+                old_log_probs = torch.stack(old_log_probs)
+                value_estimates = torch.stack(value_estimates)
 
 
-            # compute advantages
-            # A_t = R_t - V(s_t)
-            advantages = returns - value_estimates
-
+                # compute advantages
+                # A_t = R_t - V(s_t)
+                advantages = returns - value_estimates
+                # normalize advantage
+                eps = torch.finfo(advantages.dtype).eps
+                advantages = (advantages - advantages.mean()) / (advantages.std() + eps)
 
             # batch updates
             n_steps = len(rewards)
-            for start_step in range(0, n_steps, self.batch_size):
-                end_step = start_step + self.batch_size
-
-                # get current policy
-                action_probs, state_value = self.net(states[start_step : end_step]) # (batch,6), (batch,1)
-                m = Categorical(action_probs)
-                log_probs = m.log_prob(actions[start_step : end_step])
-
-                # ratio = current_policy / old_policy == e^(log_current_policy - log_old_policy)
-                ratios = torch.exp(log_probs - old_log_probs[start_step : end_step]) # (batch,)
-
-                # actor loss is the clipped surrogate objective
-                unclipped = ratios * advantages[start_step : end_step]
-                clipped = torch.clip(ratios, min=1-self.clip_eps, max=1+self.clip_eps) * advantages[start_step : end_step]
-                actor_loss = torch.minimum(unclipped, clipped) - self.entropy_coef * m.entropy()
-                actor_loss = torch.mean(actor_loss)
-
-                # critic loss is MSE
-                state_value = state_value.squeeze(1) # (batch,1) to (batch,)
-                critic_loss = torch.nn.MSELoss()(state_value, returns[start_step : end_step])
-
-                # record loss
-                loss = actor_loss + critic_loss
-
-                # gradient descent
-                self.optimizer.zero_grad()
-                loss.backward() # shared actor and critic networks
-                self.optimizer.step()
+            for _ in range(self.epochs):
+                loss = self.update(n_steps, states, actions, old_log_probs, returns, advantages)
 
             # record episode's total reward
             with torch.no_grad():
@@ -330,7 +347,7 @@ class PPOAgent:
                         info      = success_info["info"],
                         truncated = success_info["truncated"],
                         epsilon   = self.clip_eps, # fixed at 0.2 rn
-                        loss      = loss.detach()
+                        loss      = loss
                     )
 
                     # progress bar update

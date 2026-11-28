@@ -21,7 +21,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-## Environments
+## Environments (Nickolas + Ryan)
 
 ### 1. 2D Grid MVP (`src/mvp_environment.py`)
 - NxN Gymnasium grid (`BaseEnv`) with a guaranteed safe path from `(1, 1)` to a randomly placed diamond and two lava tiles.
@@ -71,13 +71,15 @@ Checkpoints and logs are under `src/outputs/`, for example:
 - `dqn_easy_cave.pt`
 - `dqn_easy_cave.csv`
 
-## Policy Gradient and A2C (Sarah)
+## Policy Gradient, A2C, PPO (Sarah)
 
 ```sh
 # Policy Gradient (REINFORCE)
 python -m src.models.policy_gradient.train
 # Advantage Actor Critic (A2C)
 python -m src.models.actor_critic.train
+# Proximal Policy Optimization (PPO)
+python -m src.models.ppo.train
 ```
 
 - **Policy Gradient:**
@@ -95,27 +97,25 @@ python -m src.models.actor_critic.train
   - Updates parameters after each step during training.
   - Inspiration from: [GeeksforGeeks](https://www.geeksforgeeks.org/machine-learning/actor-critic-algorithm-in-reinforcement-learning/) and [HuggingFace](https://huggingface.co/blog/deep-rl-a2c) for base implementation,  [Gymnasium](https://gymnasium.farama.org/v1.1.1/tutorials/gymnasium_basics/vector_envs_tutorial/) and [Medium article](https://shivang-ahd.medium.com/advantage-actor-critic-a2c-understanding-the-magic-of-reinforcement-learning-3515fce988a4) for learning about entropy.
 
+- **PPO:**
+  - desc... TODO
+  - It takes at least 3000-5000 training episodes to learn a meaningful policy for our easy map.
+  - inspo:
+  - [GeeksforGeeks](https://www.geeksforgeeks.org/machine-learning/a-brief-introduction-to-proximal-policy-optimization/)
+  - [HuggingFace](https://huggingface.co/blog/deep-rl-ppo)
+  - [OpenAI Pseudocode](https://spinningup.openai.com/en/latest/algorithms/ppo.html#pseudocode)
+
 Similarly, weights and logs are stored under `src/outputs/`:
 
 - Weights:
   - `actor.npz`
   - `critic.npz`
   - `reinforce.npz`
+  - `ppo.pt`
 - Logs:
   - `a2c_training.csv`
   - `reinforce_training.csv`
 
-## PPO (TODO...)
-
-```sh
-python -m src.models.ppo.train
-```
-
-- **PPO:** description
-  - inspo:
-  - [GeeksforGeeks](https://www.geeksforgeeks.org/machine-learning/a-brief-introduction-to-proximal-policy-optimization/)
-  - [HuggingFace](https://huggingface.co/blog/deep-rl-ppo)
-  - [OpenAI Pseudocode](https://spinningup.openai.com/en/latest/algorithms/ppo.html#pseudocode)
 
 ## Model Evaluation
 
