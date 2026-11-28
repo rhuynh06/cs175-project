@@ -9,11 +9,9 @@ from torch.distributions import Categorical
 from pathlib import Path
 from collections import deque
 from typing import Any
-from math import ceil
 import tqdm
 
 from src.environment import MCEnv
-from src.models.actor_critic.agent import A2C
 from src.models.ppo import config
 from src.utils.training_utils import TrainingLog
 
@@ -45,10 +43,10 @@ class ActorCriticNetwork(nn.Module):
         Forward pass of actor-critic network.
 
         params
-            x : input matrix of shape (batch, 34)
+            x : input matrix of shape (batch, 34) or (34,)
         returns
-            action_probs : action probabilities of shape (batch, 6)
-            state_value  : V(s), estimated expected future return from this state, of shape (batch, 1)
+            action_probs : action probabilities of shape (batch, 6) or (6,)
+            state_value  : V(s), estimated expected future return from this state, of shape (batch, 1) or (1,)
         """
         # shared_fc1 + relu, shared_fc2 + relu, then return (F.softmax(actor_head(x), dim=-1), critic_head(x))
         out = self.shared_fc1(x)
@@ -111,40 +109,62 @@ class PPOAgent:
         self.net = ActorCriticNetwork(s_size=s_size, a_size=a_size, h_size=h_size).to(self.device)
         self.optimizer = optim.Adam(self.net.parameters(), lr=lr)
 
-    def act(self, observation, *, explore=False):
-        # convert (34,) observation to a (1, 34) float tensor, run self.net,
-        observation = torch.from_numpy(observation).unsqueeze(0).to(self.device)
+    def act(self, observation : np.ndarray | torch.Tensor, *, explore : bool=False) -> torch.Tensor:
+        """
+        Returns an action based on the currently observed state.
 
-        # sample from Categorical(probs) if explore=True, or take argmax(probs) if explore=False
-        raise NotImplementedError
+        params
+            observation : state vector of shape (34,)
+            explore     : if True, samples with respect to action probabilities, otherwise pick action with the greatest probability
+        returns
+            a 1d tensor representing the action of shape (1,)
+        """
+        # convert to tensor
+        if type(observation) == np.ndarray:
+            observation = torch.from_numpy(observation).to(self.device)
 
+        # pass through actor critic network
+        action_probs, _ = self.net(observation)
+
+        # deterministic policy
+        if not explore:
+            return torch.argmax(action_probs)
+
+        # stochastic policy
+        m = Categorical(action_probs)
+        return m.sample()
+
+    @torch.no_grad()
     def rollout(self,
                 start_state     : torch.Tensor,
-                start_info      : list[dict[str, Any]],
                 env             : MCEnv,
                 episode         : int,
                 n_episodes      : int,
-                episode_reward  : float
-                # states          : list[torch.Tensor], TODO move these to be returns, fill out desc
-                # actions         : list[torch.Tensor],
-                # rewards         : list[float],
-                # old_log_probs   : list[torch.Tensor], # list of 0d tensors
-                # value_estimates : list[torch.Tensor]  # list of 0d tensors
-                # rollout_info    : dict[...], # key is the rollout step number that episode terminates, value is info dict
-                ) -> None:
+                episode_reward  : float) -> tuple[
+                    list[torch.Tensor], # states
+                    list[torch.Tensor], # actions
+                    list[float],        # rewards
+                    list[torch.Tensor], # old_log_probs
+                    list[torch.Tensor], # value_estimates
+                    dict[int, dict[str, Any]], # rollout_info
+                    float]:             # episode_reward
         """
-        Rollout phase for PPO
-        Updates trajectory (states, actions, rewards, old_log_probs, value_estimates)
+        Rollout phase for PPO, updates trajectory (states, actions, rewards, old_log_probs, value_estimates).
 
         params
-            start_state :
-            states : 
+            start_state     : the starting state to start the rollout from of shape (s_size=34,)
+            env             : the minecraft environment used in train()
+            episode         : the current episode number (0-indexed)
+            n_episodes      : the total number of episodes to train on
+            episode_reward  : the episode reward to continue from (can start rollout from the middle of an episode this way)
         returns
-            states
-            actions
-            rewards
-            old_log_probs
-            value_estimates
+            states           : list of states for the rollout
+            actions          : list of actions for the rollout
+            rewards          : list of rewards for the rollout
+            old_log_probs    : list of 0d tensors
+            value_estimates  : list of 0d tensors
+            rollout_info     : dictionary where keys are the rollout step number where an episode ends, values are a dictionary containing relevant log info
+            episode_reward   : running cumulative reward for the current episode
         """
         states = [start_state]
         actions = []
@@ -199,15 +219,15 @@ class PPOAgent:
 
         return states, actions, rewards, old_log_probs, value_estimates, rollout_info, episode_reward
 
+    @torch.no_grad()
     def calc_returns(self, rewards : list[float]) -> torch.Tensor:
         """
-        Calculates and returns the discounted rewards / rewards-to-go
+        Calculates and returns the discounted rewards / rewards-to-go.
 
         params
-            n_steps :
-            rewards :
+            rewards : list of rewards for each timestep of the rollout
         returns
-            returns : the discounted rewards
+            returns : the discounted rewards for each timestep of the rollout
         """
         n_steps = len(rewards)
         returns = deque(maxlen=n_steps) # R_t (also writen as G_t)
@@ -224,14 +244,26 @@ class PPOAgent:
 
         return returns
 
-    def update(self, # TODO fill out desc
+    def update(self,
             n_steps         : int,
             states          : torch.Tensor,
             actions         : torch.Tensor,
             old_log_probs   : torch.Tensor,
             returns         : torch.Tensor,
             advantages      : torch.Tensor) -> torch.Tensor:
-        """ 1 update epoch , returns the loss """
+        """
+        Goes through the rollout trajectory (an epoch) to update the model in batches.
+
+        params
+            n_steps         : number of steps in the rollout
+            states          : all the states collected from the rollout
+            actions         : all the actions collected from the rollout
+            old_log_probs   : the log of the probabilities collected from the rollout
+            returns         : discounted cumulative return calculated from the rollout's rewards
+            advantages      : the advantage value at each timestep of the rollout
+        returns
+            loss            : the sum of actor and critic network loss, used for logging
+        """
         for start_step in range(0, n_steps, self.batch_size):
             end_step = start_step + self.batch_size
 
@@ -262,7 +294,6 @@ class PPOAgent:
 
         return loss.detach()
     
-
     def train(self,
             env           : MCEnv,
             n_episodes    : int=config.TRAIN_EPISODES,
@@ -270,7 +301,7 @@ class PPOAgent:
             log_path      : Path=None,
             disp          : bool=True) -> list[int]:
         """
-        Training loop for PPO
+        Training loop for PPO.
 
         params
             env             : the minecraft environment
@@ -299,7 +330,7 @@ class PPOAgent:
         while episode < n_episodes:
             # collect rollout
             with torch.no_grad():
-                states, actions, rewards, old_log_probs, value_estimates, rollout_info, episode_reward = self.rollout(state, info, env, episode, n_episodes, episode_reward)
+                states, actions, rewards, old_log_probs, value_estimates, rollout_info, episode_reward = self.rollout(state, env, episode, n_episodes, episode_reward)
 
                 # save starting state for next time / start next rollout from where we left last time
                 if len(states) > self.rollout_size:
