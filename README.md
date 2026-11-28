@@ -98,12 +98,11 @@ python -m src.models.ppo.train
   - Inspiration from: [GeeksforGeeks](https://www.geeksforgeeks.org/machine-learning/actor-critic-algorithm-in-reinforcement-learning/) and [HuggingFace](https://huggingface.co/blog/deep-rl-a2c) for base implementation,  [Gymnasium](https://gymnasium.farama.org/v1.1.1/tutorials/gymnasium_basics/vector_envs_tutorial/) and [Medium article](https://shivang-ahd.medium.com/advantage-actor-critic-a2c-understanding-the-magic-of-reinforcement-learning-3515fce988a4) for learning about entropy.
 
 - **PPO:**
-  - desc... TODO
-  - It takes at least 3000-5000 training episodes to learn a meaningful policy for our easy map.
-  - inspo:
-  - [GeeksforGeeks](https://www.geeksforgeeks.org/machine-learning/a-brief-introduction-to-proximal-policy-optimization/)
-  - [HuggingFace](https://huggingface.co/blog/deep-rl-ppo)
-  - [OpenAI Pseudocode](https://spinningup.openai.com/en/latest/algorithms/ppo.html#pseudocode)
+  - The actor (34→128→128→6) and critic (34→128→128→1) networks share the same layers, except for the output layer, which has its own head for the actor and another separate head for the critic. The shared layers layers use ReLU activation, and the actor's output layer uses Softmax, and the critic's output layer is a linear combination of the previous hidden layer.
+  - It takes at least 5000 training episodes to learn a meaningful policy for our easy map.
+  - Uses `torch.optim.Adam` (Adaptive Moment Estimation) optimizer.
+  - Updates parameters after each rollout, which is done in batches of 64 rollout steps, and the whole update process is repeated for 4 epochs.
+  - Inspiration from: [GeeksforGeeks](https://www.geeksforgeeks.org/machine-learning/a-brief-introduction-to-proximal-policy-optimization/), [HuggingFace](https://huggingface.co/blog/deep-rl-ppo), [OpenAI Pseudocode](https://spinningup.openai.com/en/latest/algorithms/ppo.html#pseudocode), and this [Medium article](https://medium.com/analytics-vidhya/coding-ppo-from-scratch-with-pytorch-part-1-4-613dfc1b14c8).
 
 Similarly, weights and logs are stored under `src/outputs/`:
 
@@ -115,6 +114,7 @@ Similarly, weights and logs are stored under `src/outputs/`:
 - Logs:
   - `a2c_training.csv`
   - `reinforce_training.csv`
+  - `ppo_training.csv`
 
 
 ## Model Evaluation

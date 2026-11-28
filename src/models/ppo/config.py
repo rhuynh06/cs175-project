@@ -5,7 +5,7 @@ from src.environment import ACTION_SPACE_SIZE as ACTION_DIM  # 6
 
 MAP_NAME = "easy_cave"
 MODE = "fast_sim"
-HIDDEN_SIZE = 64
+HIDDEN_SIZE = 128
 
 MAX_STEPS = 100
 TRAIN_EPISODES = 5000
@@ -15,9 +15,9 @@ SEED = 50
 LR = 0.0005
 GAMMA = 0.9
 ENTROPY_COEF = 0.9
-CLIP_EPS = 0.5
+CLIP_EPS = 0.2
 BATCH_SIZE = 64
-ROLLOUT_SIZE = 2048
+ROLLOUT_SIZE = 512
 EPOCHS = 4
 
 MODEL_PATH = Path(__file__).resolve().parents[2] / "outputs" / "ppo.pt"
