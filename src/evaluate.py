@@ -123,7 +123,7 @@ def main():
         pg_path = pg_config.MODEL_PATH
         a_path = a2c_config.ACTOR_WEIGHT_PATH
         c_path = a2c_config.CRITIC_WEIGHT_PATH
-        ppo_path = ... # TODO
+        ppo_path = ppo_config.MODEL_PATH
 
         # Q-Learning Agent
         if q_path.exists():
@@ -139,21 +139,21 @@ def main():
 
         # REINFORCE Agent
         if pg_path.exists():
-            agent = PG(env=env)
+            agent = PG()
             agent.load(pg_path)
             agents["pg"] = agent
 
         # A2C Agent
         if a_path.exists() and c_path.exists():
-            agent = A2C(env=env)
+            agent = A2C()
             agent.load(a_path, c_path)
             agents["a2c"] = agent
 
-        # PPO Agent # TODO!!!
+        # PPO Agent
         if ppo_path.exists():
-            agent = PPOAgent(env=env)
-            agent.load(a_path, c_path)
-            agents["a2c"] = agent
+            agent = PPOAgent()
+            agent.load(ppo_path)
+            agents["ppo"] = agent
 
         # if craftground mode, setup OpenCV viewer
         if env.mode == "craftground":
