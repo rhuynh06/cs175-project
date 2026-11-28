@@ -60,6 +60,34 @@ class ActorCriticNetwork(nn.Module):
 
         return action_probs, state_value
 
+    @torch.no_grad()
+    def save(self, path : Path) -> None:
+        """
+        Save parameters to an npz file.
+
+        params
+            path : path to the npz file you want to save the model parameters to
+        """
+        # creating files if needed
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+
+        # save the weights
+        np.savez(path, *self.parameters(), allow_pickle=False)
+
+    @torch.no_grad()
+    def load(self, path : str | Path) -> None:
+        """
+        Load parameters from an npz file, assumes same shape of network.
+
+        params
+            path : path to the npz file you want to load the model parameters from
+        """
+        # loading weights
+        with np.load(path, allow_pickle=False) as data:
+            for i, param in enumerate(self.parameters()):
+                param.data = torch.nn.parameter.Parameter(torch.from_numpy(data[f"arr_{i}"]))
+
 
 class PPOAgent:
     """ PPO agent with clipped surrogate objective (plus Stable-Baselines3 helper). """
@@ -395,16 +423,29 @@ class PPOAgent:
         return scores
 
     @torch.no_grad()
-    def save(self, path):
-        path.parent.mkdir(parents=True, exist_ok=True)
-        torch.save(self.net.state_dict(), path)
+    def save(self, path : Path) -> None:
+        """
+        Wrapper that saves actor-critic network parameters to an npz file.
+
+        params
+            path : path to the npz file you want to save the model parameters to
+        """
+        self.net.save(path)
 
     @torch.no_grad()
-    def load(self, path):
-        self.net.load_state_dict(torch.load(path, map_location=self.device))
+    def load(self, path : str | Path) -> None:
+        """
+        Wrapper that loads actor-critic network parameters from an npz file,
+        assumes instance has the same shape as what's loaded.
+
+        params
+            path : path to the npz file you want to load the model parameters from
+        """
+        self.net.load(path)
 
     @staticmethod
     def build_sb3_baseline(env, **kwargs):
+        """ Returns an instance of SB3's version of PPO to compare as a baseline. """
         # Import only when used: SB3 loads OpenCV, which conflicts with Pygame's SDL.
         from stable_baselines3 import PPO as SB3_PPO
 

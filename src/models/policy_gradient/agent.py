@@ -129,8 +129,6 @@ class PolicyNetwork(nn.Module):
                 param.data = torch.nn.parameter.Parameter(torch.from_numpy(data[f"arr_{i}"]))
 
 
-
-
 class PG:
     """ REINFORCE trainer wrapper updating PolicyNetwork at the end of each episode. """
     def __init__(self,

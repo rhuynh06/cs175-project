@@ -110,7 +110,7 @@ Similarly, weights and logs are stored under `src/outputs/`:
   - `actor.npz`
   - `critic.npz`
   - `reinforce.npz`
-  - `ppo.pt`
+  - `ppo.npz`
 - Logs:
   - `a2c_training.csv`
   - `reinforce_training.csv`

@@ -20,6 +20,6 @@ BATCH_SIZE = 64
 ROLLOUT_SIZE = 512
 EPOCHS = 4
 
-MODEL_PATH = Path(__file__).resolve().parents[2] / "outputs" / "ppo.pt"
+MODEL_PATH = Path(__file__).resolve().parents[2] / "outputs" / "ppo.npz"
 LOG_EVERY = 100
 LOG_PATH = MODEL_PATH.with_name("ppo_training.csv")
