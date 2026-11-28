@@ -8,6 +8,7 @@ import torch.optim as optim
 from torch.distributions import Categorical
 from pathlib import Path
 from collections import deque
+from typing import Any
 from math import ceil
 import tqdm
 
@@ -39,7 +40,7 @@ class ActorCriticNetwork(nn.Module):
         self.relu = nn.ReLU()
         self.softmax = nn.Softmax(dim=-1)
 
-    def forward(self, x : torch.Tensor):
+    def forward(self, x : torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         """
         Forward pass of actor-critic network.
 
@@ -105,7 +106,7 @@ class PPOAgent:
         self.device = torch.device(device)
 
         self.net = ActorCriticNetwork(s_size=s_size, a_size=a_size, h_size=h_size).to(self.device)
-        self.actor_optimizer = optim.Adam(self.net.parameters(), lr=lr)
+        self.optimizer = optim.Adam(self.net.parameters(), lr=lr)
 
     def act(self, observation, *, explore=False):
         # convert (34,) observation to a (1, 34) float tensor, run self.net,
@@ -113,6 +114,113 @@ class PPOAgent:
 
         # sample from Categorical(probs) if explore=True, or take argmax(probs) if explore=False
         raise NotImplementedError
+
+    def rollout(self,
+                start_state     : torch.Tensor,
+                start_info      : list[dict[str, Any]],
+                env             : MCEnv,
+                episode         : int,
+                n_episodes      : int,
+                episode_reward  : float
+                # states          : list[torch.Tensor], TODO move these to be returns, fill out desc
+                # actions         : list[torch.Tensor],
+                # rewards         : list[float],
+                # old_log_probs   : list[torch.Tensor], # list of 0d tensors
+                # value_estimates : list[torch.Tensor]  # list of 0d tensors
+                # rollout_info    : dict[...], # key is the rollout step number that episode terminates, value is info dict
+                ) -> None:
+        """
+        Rollout phase for PPO
+        Updates trajectory (states, actions, rewards, old_log_probs, value_estimates)
+
+        params
+            start_state :
+            states : 
+        returns
+            states
+            actions
+            rewards
+            old_log_probs
+            value_estimates
+        """
+        states = [start_state]
+        actions = []
+        rewards = []
+        old_log_probs = []
+        value_estimates = []
+        rollout_info = {}
+
+        state = start_state
+
+        for step in range(self.rollout_size):
+            # pass through actor-critic network
+            action_probs, state_value = self.net(state)
+            m = Categorical(action_probs)
+            action = m.sample()
+
+            # environment step
+            state, reward, terminated, truncated, info = env.step(action)
+            state = torch.from_numpy(state)
+            episode_reward += reward
+            done = terminated or truncated
+
+            # record trajectory
+            actions.append(action) # a_t
+            rewards.append(reward) # r_t+1
+            old_log_probs.append(m.log_prob(action))
+            value_estimates.append(state_value.squeeze(0))
+
+            # finish episode during rollout
+            if done:
+                episode += 1
+                # record info for logging
+                info_dict = {
+                    "episode"   : episode,          # rollout step number
+                    "reward"    : episode_reward,   # episode reward
+                    "info"      : info,             # info dict from end of episode
+                    "truncated" : truncated         # if an episode was truncated or not
+                }
+                rollout_info[step] = info_dict
+    
+                episode_reward = 0.0
+                
+                # reset environment
+                state, info = env.reset()
+                state = torch.from_numpy(state)
+
+            # no more than n_episodes
+            if episode >= n_episodes:
+                return states, actions, rewards, old_log_probs, value_estimates, rollout_info, episode_reward
+
+            states.append(state)   # s_t+1
+
+        return states, actions, rewards, old_log_probs, value_estimates, rollout_info, episode_reward
+
+    def calc_returns(self, rewards : list[float]) -> torch.Tensor:
+        """
+        Calculates and returns the discounted rewards / rewards-to-go
+
+        params
+            n_steps :
+            rewards :
+        returns
+            returns : the discounted rewards
+        """
+        n_steps = len(rewards)
+        returns = deque(maxlen=n_steps) # R_t (also writen as G_t)
+
+        # return_t = immediate reward + return_t+1
+        for t in range(n_steps)[::-1]:
+            disc_reward = returns[0] if len(returns)>0 else 0
+            returns.appendleft(rewards[t] + self.gamma * disc_reward)
+
+        # standardize for training stability
+        eps = torch.finfo(float).eps # machine epsilon
+        returns = torch.tensor(returns)
+        returns = (returns - returns.mean()) / (returns.std(unbiased=False) + eps) # standard deviation is >= 0
+
+        return returns
+        
 
     def train(self,
             env           : MCEnv,
@@ -125,7 +233,7 @@ class PPOAgent:
 
         params
             env             : the minecraft environment
-            n_episodes      : number of epochs / episodes for training
+            n_episodes      : number of episodes for training
             log_interval    : log after this many steps
             log_path        : filepath where to store the training log
             disp            : if True, prints training log
@@ -138,126 +246,98 @@ class PPOAgent:
         log = TrainingLog(path=log_path, every=log_interval, disp=disp)
         scores = []
 
-        # variables for log
-        batch_a_loss = 0
-        batch_c_loss = 0
+        state, info = env.reset()
+        state = torch.from_numpy(state)
+        episode_reward = 0.0
 
         # progress bar
-        episode_bar = tqdm.tqdm(range(n_episodes), desc="PPO training loop")
+        episode_bar = iter(tqdm.tqdm(range(n_episodes), desc="PPO training loop"))
         episode = next(episode_bar)
 
         # training loop
         while episode < n_episodes:
-            state, info = env.reset()
-            state = torch.from_numpy(state)
-            episode_reward = 0.0
-
-            states  = [state] # s_t
-            actions = []
-            rewards = []
-            old_log_probs = []
-            value_estimates = [] # V(s_t)
-            entropies = []
-
             # collect rollout
-            for _ in range(self.rollout_size):
-                # pass through actor-critic network
-                action_probs, state_value = self.net(state)
-                m = Categorical(action_probs)
-                action = m.sample()
-    
-                # environment step
-                state, reward, terminated, truncated, info = env.step(action)
-                state = torch.from_numpy(state)
-                episode_reward += reward
-                done = terminated or truncated
+            with torch.no_grad():
+                states, actions, rewards, old_log_probs, value_estimates, rollout_info, episode_reward = self.rollout(state, info, env, episode, n_episodes, episode_reward)
 
-                # record trajectory
-                actions.append(action) # a_t
-                rewards.append(reward) # r_t+1
-                old_log_probs.append(m.log_prob(action))
-                value_estimates.append(state_value)
-                entropies.append(m.entropy())
-
-                # finish episode during rollout
-                if done:
-                    # record episode's total reward
-                    scores.append(episode_reward)
-
-                    # record into log
-                    log.record(
-                        episode=episode + 1,
-                        episodes=n_episodes,
-                        reward=episode_reward,
-                        info=info,
-                        truncated=truncated,
-                        epsilon=self.clip_eps, # fixed at 0.2 rn
-                        loss={"batch actor loss" : batch_a_loss, "batch critic loss" : batch_c_loss}
-                    )
-
-                    # maintenance
-                    episode = next(episode_bar) # StopIteration error when done
-                    episode_reward = 0.0
-
-                    # reset environment
+                # save starting state for next time / start next rollout from where we left last time
+                if len(states) > self.rollout_size:
+                    state = states[-1]
+                else:
+                    # reset
                     state, info = env.reset()
                     state = torch.from_numpy(state)
 
-                states.append(state)   # s_t+1
 
             # compute discounted returns at each timestep
-            n_steps = len(rewards)
-            returns = deque(maxlen=n_steps) # R_t
+            returns = self.calc_returns(rewards)
 
-            for t in range(n_steps)[::-1]:
-                disc_reward = returns[0] if len(returns)>0 else 0
-                returns.appendleft(rewards[t] + self.gamma * disc_reward)
 
-            # standardize for training stability
-            eps = np.finfo(states[0].dtype).eps.item() # machine epsilon
-            returns = torch.tensor(returns)
-            returns = (returns - returns.mean()) / (returns.std(unbiased=False) + eps) # standard deviation is >= 0
+            # convert lists of tensors to tensor for batch updates
+            states = torch.stack(states[:self.rollout_size]) # shape (rollout_size=128, state_dim=34)
+            actions = torch.stack(actions)
+            # rewards = torch.tensor(rewards)
+            old_log_probs = torch.stack(old_log_probs)
+            value_estimates = torch.stack(value_estimates)
+
 
             # compute advantages
             # A_t = R_t - V(s_t)
             advantages = returns - value_estimates
 
-            batch_a_loss = 0
-            batch_c_loss = 0
 
-            # do updates / optimization
-            for batch in range(ceil(n_steps / self.batch_size)):
+            # batch updates
+            n_steps = len(rewards)
+            for start_step in range(0, n_steps, self.batch_size):
+                end_step = start_step + self.batch_size
+
                 # get current policy
-                states = torch.Tensor(states).reshape(-1, self.s_size)
-                action_probs, state_value = self.net(states)
+                action_probs, state_value = self.net(states[start_step : end_step]) # (batch,6), (batch,1)
                 m = Categorical(action_probs)
-                log_probs = m.log_prob(actions)
+                log_probs = m.log_prob(actions[start_step : end_step])
 
                 # ratio = current_policy / old_policy == e^(log_current_policy - log_old_policy)
-                ratios = torch.exp(log_probs - old_log_probs)
+                ratios = torch.exp(log_probs - old_log_probs[start_step : end_step]) # (batch,)
 
                 # actor loss is the clipped surrogate objective
-                unclipped = ratios * advantages
-                clipped = torch.clip(ratios, min=1-self.clip_eps, max=1+self.clip_eps) * advantages
-                actor_loss = torch.min(unclipped, clipped) - self.entropy_coef * np.array(entropies)
+                unclipped = ratios * advantages[start_step : end_step]
+                clipped = torch.clip(ratios, min=1-self.clip_eps, max=1+self.clip_eps) * advantages[start_step : end_step]
+                actor_loss = torch.minimum(unclipped, clipped) - self.entropy_coef * m.entropy()
+                actor_loss = torch.mean(actor_loss)
 
                 # critic loss is MSE
-                start = batch * self.batch_size
-                critic_loss = torch.mean(torch.square(state_value - returns[start:min(start+self.batch_size,n_steps)]))
+                state_value = state_value.squeeze(1) # (batch,1) to (batch,)
+                critic_loss = torch.nn.MSELoss()(state_value, returns[start_step : end_step])
 
                 # record loss
-                batch_a_loss += actor_loss.detach().item()
-                batch_c_loss += critic_loss.detach().item()
+                loss = actor_loss + critic_loss
 
-                # gradient descent (actor)
-                self.actor_optim.zero_grad()
-                actor_loss.backward(retrain_graph=True) # shared actor and critic network
-                self.actor_optim.step()
+                # gradient descent
+                self.optimizer.zero_grad()
+                loss.backward() # shared actor and critic networks
+                self.optimizer.step()
 
-                # gradient descent (critic)
-                self.critic_optim.zero_grad()
-                critic_loss.backward()
-                self.critic_optim.step()
+            # record episode's total reward
+            with torch.no_grad():
+                for finish_step, success_info in rollout_info.items():
+                    scores.append(success_info["reward"])
+
+                    # record into log
+                    log.record(
+                        episode   = success_info["episode"],
+                        episodes  = n_episodes,
+                        reward    = success_info["reward"],
+                        info      = success_info["info"],
+                        truncated = success_info["truncated"],
+                        epsilon   = self.clip_eps, # fixed at 0.2 rn
+                        loss      = loss.detach()
+                    )
+
+                    # progress bar update
+                    try:
+                        episode = next(episode_bar) # StopIteration error when done
+                    except StopIteration:
+                        episode = n_episodes
 
         # close training log
         log.close()

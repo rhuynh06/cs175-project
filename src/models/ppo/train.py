@@ -2,6 +2,7 @@ from src.environment import MCEnv
 from src.models.ppo import config
 from src.models.ppo.agent import PPOAgent
 
+import torch
 
 def main():
     """ Starter entry point for training PPO (`python -m src.models.ppo.train`). """
@@ -15,7 +16,8 @@ def main():
             gamma=config.GAMMA,
             clip_eps=config.CLIP_EPS,
         )
-        agent.train(env, n_episodes=config.TRAIN_EPISODES)
+        with torch.autograd.set_detect_anomaly(True, check_nan=False):
+            agent.train(env, n_episodes=config.TRAIN_EPISODES)
         agent.save(config.MODEL_PATH)
         print(f"Saved PPO weights to {config.MODEL_PATH}")
     finally:
