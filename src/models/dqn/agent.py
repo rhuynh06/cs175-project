@@ -4,6 +4,11 @@ import numpy as np
 import torch
 from torch import nn
 from src.utils.policies import greedy_policy, epsilon_greedy_policy
+import tqdm
+
+from src.environment import MCEnv
+from src.utils.training_utils import TrainingLog
+from src.models.q_learning import config
 
 
 class ReplayBuffer:
@@ -149,6 +154,68 @@ class DQN:
 
         # return the loss value for logging
         return float(loss.item())
+
+    def train(self,
+            env : MCEnv,
+            n_episodes : int=config.TRAIN_EPISODES,
+            log_interval : int=config.LOG_EVERY,
+            log_path : Path=None,
+            disp : bool=True) -> list[int]:
+        """
+        params
+            n_episodes      : how many episodes to use for training
+            log_interval    : log after this many steps
+            log_path        : path where to store the training log
+            disp            : if True, prints training log
+        returns
+            scores          : list of the total rewards per episode
+        """
+        if n_episodes < 1:
+            raise ValueError("episodes must be positive")
+
+        scores = []
+    
+        # setup training log
+        log = TrainingLog(path=log_path, every=log_interval, disp=disp)
+    
+        try:
+            for episode in tqdm.tqdm(range(n_episodes), desc="DQN training loop"):
+                self.epsilon = config.MIN_EPSILON + (config.MAX_EPSILON - config.MIN_EPSILON) * np.exp(-config.DECAY_RATE * episode)
+                state, _ = env.reset(seed=config.SEED + episode)
+                total = 0.0
+                losses = []
+                while True:
+                    # get action
+                    action = self.act(state, explore=True)
+    
+                    # take step in environment
+                    next_state, reward, terminated, truncated, info = env.step(action)
+    
+                    # store transition in replay buffer
+                    self.remember(state, action, reward, next_state, terminated)
+    
+                    # update Q-network using a batch of transitions
+                    loss = self.update()
+    
+                    # record loss for logging
+                    if loss is not None:
+                        losses.append(loss)
+    
+                    # update state and total reward
+                    total += reward
+                    state = next_state
+    
+                    # end episode if terminated (lava/done) or truncated (max steps)
+                    if terminated or truncated:
+                        break
+                    
+                # record training log for this episode
+                log.record(episode + 1, n_episodes, total, info, truncated, self.epsilon,
+                            float(np.mean(losses)) if losses else None)
+                scores.append(total)
+        finally:
+            log.close()
+        return scores
 
     def save(self, path):
         """ Save the DQN checkpoint to the given path. """

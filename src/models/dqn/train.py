@@ -65,7 +65,11 @@ def main():
     torch.set_num_threads(1)
     env = MCEnv(map_name=config.MAP_NAME, mode=config.MODE, max_steps=config.MAX_STEPS)
     try:
-        agent = train(env, log_path=config.LOG_PATH)
+        agent = DQN(s_size=env.obs_dim, a_size=int(env.action_space.n), h_size=config.HIDDEN_SIZE,
+                        lr=config.LR, gamma=config.GAMMA, batch_size=config.BATCH_SIZE,
+                        buffer_capacity=config.BUFFER_CAPACITY, learning_starts=config.LEARNING_STARTS,
+                        target_update_freq=config.TARGET_UPDATE_FREQ, seed=config.SEED, metadata=cave_metadata(env))
+        _ = agent.train(env, log_path=config.LOG_PATH)
         agent.save(config.MODEL_PATH)
         print(f"Saved DQN: {config.MODEL_PATH}")
     finally:

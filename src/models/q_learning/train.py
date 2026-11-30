@@ -50,7 +50,8 @@ def train(env, episodes=config.TRAIN_EPISODES, seed=config.SEED, log_path=None):
 def main():
     env = MCEnv(map_name=config.MAP_NAME, mode=config.MODE, max_steps=config.MAX_STEPS)
     try:
-        agent = train(env, log_path=config.LOG_PATH)
+        agent = QLearningAgent(cave_metadata(env), alpha=config.ALPHA, gamma=config.GAMMA, seed=config.SEED)
+        _ = agent.train(env, log_path=config.LOG_PATH)
         agent.save(config.MODEL_PATH)
         print(f"Saved Q-table: {config.MODEL_PATH}")
     finally:

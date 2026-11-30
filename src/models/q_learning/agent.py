@@ -3,6 +3,11 @@ from pathlib import Path
 import numpy as np
 from src.models.random_agent import RandomAgent
 from src.utils.policies import greedy_policy, epsilon_greedy_policy
+import tqdm
+
+from src.environment import MCEnv
+from src.utils.training_utils import TrainingLog
+from src.models.q_learning import config
 
 class QLearningAgent(RandomAgent):
     def __init__(self, metadata, *, alpha=0.2, gamma=0.99, epsilon=1.0, seed=50):
@@ -47,6 +52,59 @@ class QLearningAgent(RandomAgent):
         # update Q-value for the current state-action pair
         values = self.values(observation)
         values[action] += self.alpha * (target - values[action])
+
+    def train(self,
+            env : MCEnv,
+            n_episodes : int=config.TRAIN_EPISODES,
+            log_interval : int=config.LOG_EVERY,
+            log_path : Path=None,
+            disp : bool=True) -> list[int]:
+        """
+        params
+            n_episodes      : how many episodes to use for training
+            log_interval    : log after this many steps
+            log_path        : path where to store the training log
+            disp            : if True, prints training log
+        returns
+            scores          : list of the total rewards per episode
+        """
+        if n_episodes < 1:
+            raise ValueError("episodes must be positive")
+
+        scores = []
+        
+        # setup training log
+        log = TrainingLog(path=log_path, every=log_interval, disp=disp)
+        
+        try:
+            for episode in tqdm.tqdm(range(n_episodes), desc="Q-Learning training loop"):
+                self.epsilon = config.MIN_EPSILON + (config.MAX_EPSILON - config.MIN_EPSILON) * np.exp(-config.DECAY_RATE * episode)
+                state, _ = env.reset(seed=config.SEED + episode)
+                total = 0.0
+                while True:
+                    # choose action
+                    action = self.act(state, explore=True)
+    
+                    # step in environment
+                    next_state, reward, terminated, truncated, info = env.step(action)
+    
+                    # update Q-table with observed transition
+                    self.update(state, action, reward, next_state, terminated, truncated)
+    
+                    # update state and total reward
+                    total += reward
+                    state = next_state
+    
+                    # end episode if terminated (lava/done) or truncated (max steps)
+                    if terminated or truncated:
+                        break
+    
+                # record training log for this episode
+                log.record(episode + 1, n_episodes, total, info, truncated, self.epsilon)
+                scores.append(total)
+        finally:
+            log.close()
+        return scores
 
     def save(self, path):
         """ Save the Q-table / checkpoint to the given path. """
