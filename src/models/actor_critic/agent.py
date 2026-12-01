@@ -1,3 +1,4 @@
+import json
 import numpy as np
 import torch
 from torch.distributions import Categorical
@@ -5,7 +6,7 @@ from pathlib import Path
 import tqdm # progress bar
 
 from src.environment import MCEnv
-from src.utils.training_utils import TrainingLog
+from src.utils.training_utils import TrainingLog, cave_metadata
 from src.models.actor_critic import config
 
 
@@ -34,6 +35,7 @@ class A2C(torch.nn.Module):
 
         self.device = torch.device(device)
         self.entropy_coef = entropy_coef
+        self.metadata = None  # Filled from the actual training environment.
         self.gamma = gamma
 
         # policy (action | state)
@@ -105,6 +107,7 @@ class A2C(torch.nn.Module):
         returns
             scores          : list of the total rewards per episode
         """
+        self.metadata = cave_metadata(env)
         log = TrainingLog(path=log_path, every=log_interval, disp=disp)
         success = 0
         fail = 0
@@ -205,10 +208,10 @@ class A2C(torch.nn.Module):
         # save the weights
         np.savez(actor_weight_path,
                  *self.actor.parameters(),
-                 allow_pickle=False)
+                 metadata=json.dumps(self.metadata))
         np.savez(critic_weight_path,
                  *self.critic.parameters(),
-                 allow_pickle=False)
+                 metadata=json.dumps(self.metadata))
 
     @torch.no_grad()
     def load(self, actor_weight_path : str | Path, critic_weight_path : str | Path):
@@ -217,6 +220,14 @@ class A2C(torch.nn.Module):
         Assumes current a2c instance has the same amount of
         weights as what was saved
         """
+        # Both halves must describe the same training environment; old files use None.
+        with np.load(actor_weight_path, allow_pickle=False) as actor_data, np.load(critic_weight_path, allow_pickle=False) as critic_data:
+            actor_metadata = json.loads(str(actor_data["metadata"])) if "metadata" in actor_data else None
+            critic_metadata = json.loads(str(critic_data["metadata"])) if "metadata" in critic_data else None
+        if actor_metadata != critic_metadata:
+            raise ValueError("A2C actor and critic training metadata do not match")
+        self.metadata = actor_metadata
+
         # loading actor weights
         with np.load(actor_weight_path, allow_pickle=False) as data:
             for i, param in enumerate(self.actor.parameters()):

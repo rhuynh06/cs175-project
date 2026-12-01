@@ -1,3 +1,4 @@
+import json
 # Proximal Policy Optimization (PPO-Clip) starter template
 # Uses a shared MLP trunk with an actor head pi(a | s) and critic head V(s), plus an SB3 baseline helper
 
@@ -13,7 +14,7 @@ import tqdm
 
 from src.environment import MCEnv
 from src.models.ppo import config
-from src.utils.training_utils import TrainingLog
+from src.utils.training_utils import TrainingLog, cave_metadata
 
 
 class ActorCriticNetwork(nn.Module):
@@ -61,7 +62,7 @@ class ActorCriticNetwork(nn.Module):
         return action_probs, state_value
 
     @torch.no_grad()
-    def save(self, path : Path) -> None:
+    def save(self, path : Path, metadata=None) -> None:
         """
         Save parameters to an npz file.
 
@@ -73,7 +74,7 @@ class ActorCriticNetwork(nn.Module):
         path.touch()
 
         # save the weights
-        np.savez(path, *self.parameters(), allow_pickle=False)
+        np.savez(path, *self.parameters(), metadata=json.dumps(metadata))
 
     @torch.no_grad()
     def load(self, path : str | Path) -> None:
@@ -85,8 +86,10 @@ class ActorCriticNetwork(nn.Module):
         """
         # loading weights
         with np.load(path, allow_pickle=False) as data:
+            metadata = json.loads(str(data["metadata"])) if "metadata" in data else None
             for i, param in enumerate(self.parameters()):
                 param.data = torch.nn.parameter.Parameter(torch.from_numpy(data[f"arr_{i}"]))
+        return metadata
 
 
 class PPOAgent:
@@ -125,6 +128,7 @@ class PPOAgent:
         self.s_size = s_size
         self.a_size = a_size
 
+        self.metadata = None  # Filled from the actual training environment.
         self.gamma = gamma
         self.entropy_coef = entropy_coef
         self.clip_eps = clip_eps
@@ -343,6 +347,7 @@ class PPOAgent:
         # collect rollouts, compute returns R_t and advantages A_t = R_t - V(s_t),
         # then optimize the clipped actor objective + critic MSE loss - entropy bonus
 
+        self.metadata = cave_metadata(env)
         log = TrainingLog(path=log_path, every=log_interval, disp=disp)
         scores = []
 
@@ -430,7 +435,7 @@ class PPOAgent:
         params
             path : path to the npz file you want to save the model parameters to
         """
-        self.net.save(path)
+        self.net.save(path, metadata=self.metadata)
 
     @torch.no_grad()
     def load(self, path : str | Path) -> None:
@@ -441,7 +446,7 @@ class PPOAgent:
         params
             path : path to the npz file you want to load the model parameters from
         """
-        self.net.load(path)
+        self.metadata = self.net.load(path)
 
     @staticmethod
     def build_sb3_baseline(env, **kwargs):

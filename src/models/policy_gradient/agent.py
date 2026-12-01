@@ -1,3 +1,4 @@
+import json
 # Policy gradient model: REINFORCE
 # Uses a 3-layer PyTorch MLP to predict action probabilities pi(a | s) over our 6 cave actions
 
@@ -12,7 +13,7 @@ import tqdm
 
 from src.environment import MCEnv
 from src.models.policy_gradient import config
-from src.utils.training_utils import TrainingLog
+from src.utils.training_utils import TrainingLog, cave_metadata
 
 
 class PolicyNetwork(nn.Module):
@@ -97,7 +98,7 @@ class PolicyNetwork(nn.Module):
         return action.item(), m.log_prob(action), m.entropy()
 
     @torch.no_grad()
-    def save(self, path : Path) -> None:
+    def save(self, path : Path, metadata=None) -> None:
         """
         Save parameters to an npz file.
 
@@ -111,7 +112,7 @@ class PolicyNetwork(nn.Module):
         # save the weights
         np.savez(path,
                  *self.parameters(),
-                 allow_pickle=False)
+                 metadata=json.dumps(metadata))
 
     @torch.no_grad()
     def load(self, path : str | Path) -> None:
@@ -125,8 +126,10 @@ class PolicyNetwork(nn.Module):
         """
         # loading weights
         with np.load(path, allow_pickle=False) as data:
+            metadata = json.loads(str(data["metadata"])) if "metadata" in data else None
             for i, param in enumerate(self.parameters()):
                 param.data = torch.nn.parameter.Parameter(torch.from_numpy(data[f"arr_{i}"]))
+        return metadata
 
 
 class PG:
@@ -149,6 +152,7 @@ class PG:
             entropy_coef    : entropy coefficient
             device          : "cuda:0" or "cpu"
         """
+        self.metadata = None  # Filled from the actual training environment.
         self.gamma = gamma
         self.entropy_coef = entropy_coef
         self.device = torch.device(device)
@@ -189,6 +193,7 @@ class PG:
         returns
             scores          : list of total reward per episode
         """
+        self.metadata = cave_metadata(env)
         log = TrainingLog(path=log_path, every=log_interval, disp=disp)
         scores = []
 
@@ -252,7 +257,7 @@ class PG:
         params
             path : path to the npz file you want to save the model parameters to
         """
-        self.policy.save(path)
+        self.policy.save(path, metadata=self.metadata)
 
     @torch.no_grad()
     def load(self, path : str | Path) -> None:
@@ -264,4 +269,4 @@ class PG:
         params
             path : path to the npz file you want to load the model parameters from
         """
-        self.policy.load(path)
+        self.metadata = self.policy.load(path)
