@@ -237,7 +237,7 @@ class PG:
             self.optimizer.step()  # update weights
 
             # record results
-            log.record(episode+1, n_episodes, scores[-1], info, truncated, epsilon=np.NaN)
+            log.record(episode+1, n_episodes, scores[-1], info, truncated, epsilon=np.nan)
 
         # close the training log
         log.close()

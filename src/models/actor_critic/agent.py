@@ -184,7 +184,7 @@ class A2C(torch.nn.Module):
                        reward=episode_reward,
                        info=info,
                        truncated=truncated,
-                       epsilon=np.NaN,
+                       epsilon=np.nan,
                        loss={"actor loss" : actor_loss.detach().item(), "critic loss" : critic_loss.detach().item()})
 
         # close training log
