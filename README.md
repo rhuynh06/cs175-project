@@ -22,12 +22,12 @@ Team:
   - `environment.py` : contains our environment class, `MCEnv`, connecting our cave maps in `cave_maps.py` to RL agents 
   - `evaluate_2d.py` : evaluate 2D cave agents (random and q-learning) with Pygame grid
   - `evaluate.py` : evaluates all agents after training them with their respective `train.py` file
-  - `mvp_environment` : DESCRIPTION !!!!!!!!
+  - `mvp_environment.py` : 2D Gymnasium cave grid with randomized diamonds and lava, a safe path, and Pygame rendering (for proposal)
   - `project.ipynb` : notebook that demonstrates our project
   - `test_craftground.py` : quick smoke test script to verify MCEnv works in both fast_sim (numpy) and live 3d craftground modes
 - **tests/**
-  - `test_env_and_templates.py` :
-  - `test_mvp.py` : 
+  - `test_env_and_templates.py` : tests 3D cave maps, environment behavior, map solvability, and agent initialization
+  - `test_mvp.py` : tests the 2D environment, repeatable safe layouts, episode endings, and Q-learning updates (for proposal)
 - `.gitignore` : specifies which files and folders Git should ignore and not track
 - `craftground_test.py`
 - `flowchart.png` : image of a flowchart representing our training pipeline
