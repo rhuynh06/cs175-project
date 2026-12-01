@@ -28,11 +28,7 @@ crash-reports/
 *.jar
 
 # training outputs, videos, and screenshots
-outputs/
-results/
-checkpoints/
-runs/
-wandb/
+src/outputs/
 *.pt
 *.pth
 *.mp4
@@ -43,3 +39,6 @@ minecraft_step_*.png
 .DS_Store
 *.DS_Store
 Thumbs.db
+
+# Small pretrained checkpoint included with the demo
+!demo_data/dqn_easy_cave.pt

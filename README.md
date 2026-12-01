@@ -7,37 +7,46 @@ Team:
 
 ## File Description
 
+- `README.md`: project overview, file descriptions, setup, and run instructions
+- `project.ipynb`: notebook that demonstrates our project
+- `project.html`: html version of project.ipynb with outputs
+- `flowchart.png`: diagram of the reinforcement learning pipeline
+- `requirements.txt`: lists all external packages and specific versions needed for the code to run
+- `pytest.ini`: configuration file for the pytest
+- `.gitignore`: specifies which files and folders Git should ignore and not track
+- **demo_data/** (bundled demonstration inputs, less than 5 MB total)
+  - `q_learning_easy_cave.npz`: pretrained sparse Q-table and cave compatibility metadata.
+  - `dqn_easy_cave.pt`: pretrained DQN parameters, architecture, and cave compatibility metadata.
+  - `q_learning_easy_cave.csv`: offline Q-learning episode rewards and outcome metrics.
+  - `dqn_easy_cave.csv`: offline DQN episode rewards, outcome metrics, and losses.
 - **src/**
+  - `__init__.py`: empty file used to mark src/ as a Python package
+  - `cave_maps.py`: defines cave layouts, block types, and Minecraft world-building commands.
+  - `environment.py`: provides the shared 3D Gymnasium cave environment in fast simulation or CraftGround mode.
+  - `mvp_environment.py`: 2D Gymnasium cave grid with randomized diamonds and lava, a safe path, and Pygame rendering (for proposal)
+  - `evaluate.py`: evaluates all agents after training them with their respective train.py file
+  - `evaluate_2d.py`: evaluate 2D cave agents (random and q-learning) with Pygame grid
+  - `test_craftground.py`: quick smoke test script to verify MCEnv works in both fast_sim (numpy) and live 3D craftground modes
+  - `craftground_test.py`: testing CraftGround visual
+  - `craftground_quickstart.ipynb`: notebook testing out our 3D cave maps (src/cave_maps.py) and MCEnv wrapper (src/environment.py) before plugging in the RL models
   - **models/**
-    - **actor_critic/** + **dqn/** + **policy_gradient/** + **ppo/** + **q_learning/** + **q_learning_2d/**
-      - `agent.py` : contains the agent's encapsulating class (e.g.: `A2C`, `DQN`, `PG`, `PPOAgent`, `QLearningAgent`) and network / helper classes (e.g.: `ReplayBuffer`, `QNetwork`, `PolicyNetwork`)
-      - `config.py` : contains our chosen hyperparameters for the agent (e.g.: `MAX_STEPS`, `TRAIN_EPISODES`, `LR`, `GAMMA`, `ENTROPY_COEF`, etc...)
-      - `train.py` : executing this trains the agent and saves outputs / weights to `src/outputs`
+    - `__init__.py`: exports the agent and network classes for convenient imports.
+    - `random_agent.py`: random-action baseline with a seeded random generator.
+    - **actor_critic/**, **dqn/**, **policy_gradient/**, **ppo/**, **q_learning/**, **q_learning_2d/** (each contains these three files)
+      - `agent.py`: contains agent's encapsulating class (e.g.: A2C, DQN, PG, PPOAgent, QLearningAgent) and network / helper classes (e.g.: ReplayBuffer, QNetwork, PolicyNetwork)
+      - `config.py`: contains agent's hyperparameters (e.g.: MAX_STEPS, TRAIN_EPISODES, LR, GAMMA, ENTROPY_COEF, etc...)
+      - `train.py`: executing this trains the agent and saves outputs / weights to src/outputs
   - **utils/**
-    - `policies.py` : helper functions greedy policy and epsilon-greedy policy
-    - `training_utils.py` : has `cave_metadata` function to return a formatted dictionary of metadata, `TrainingLog` class to record training progress
-  - `__init__.py` : empty file used to mark `src/` as a Python package
-  - `cave_maps.py` : script to create caves of varying difficulties and templates for agents to navigate
-  - `craftground_quickstart.ipynb` : notebook testing out our 3D cave maps (`src/cave_maps.py`) and `MCEnv` wrapper (`src/environment.py`) before plugging in the RL models
-  - `environment.py` : contains our environment class, `MCEnv`, connecting our cave maps in `cave_maps.py` to RL agents 
-  - `evaluate_2d.py` : evaluate 2D cave agents (random and q-learning) with Pygame grid
-  - `evaluate.py` : evaluates all agents after training them with their respective `train.py` file
-  - `mvp_environment.py` : 2D Gymnasium cave grid with randomized diamonds and lava, a safe path, and Pygame rendering (for proposal)
-  - `project.ipynb` : notebook that demonstrates our project
-  - `test_craftground.py` : quick smoke test script to verify MCEnv works in both fast_sim (numpy) and live 3d craftground modes
-- **tests/**
-  - `test_env_and_templates.py` : tests 3D cave maps, environment behavior, map solvability, and agent initialization
-  - `test_mvp.py` : tests the 2D environment, repeatable safe layouts, episode endings, and Q-learning updates (for proposal)
-- `.gitignore` : specifies which files and folders Git should ignore and not track
-- `craftground_test.py`
-- `flowchart.png` : image of a flowchart representing our training pipeline
-- `pytest.ini` : configuration file for the pytest
-- `requirements.txt` : lists all external packages and specific versions needed for the code to run
+    - `policies.py`: helper functions greedy policy and epsilon-greedy policy
+    - `training_utils.py`: has cave_metadata function to return a formatted dictionary of metadata, TrainingLog class to record training progress
+  - **tests/**
+    - `test_env_and_templates.py`: tests 3D cave maps, environment behavior, map solvability, and agent initialization
+    - `test_mvp.py`: tests the 2D environment, repeatable safe layouts, episode endings, and Q-learning updates (for proposal)
 
 ## Requirements
 
 -  Python 3.11
--  Java 21
+-  Java 21 (only for live Minecraft/CraftGround runs)
 
 ## Setup
 
@@ -76,7 +85,7 @@ python -m src.test_craftground --mode fast_sim
 python -m src.test_craftground --mode craftground
 
 # Interactive OpenCV window for live 3D CraftGround
-python craftground_test.py
+python -m src.craftground_test
 
 # Unit tests
 pytest -v

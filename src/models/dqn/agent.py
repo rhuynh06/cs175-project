@@ -8,7 +8,7 @@ import tqdm
 
 from src.environment import MCEnv
 from src.utils.training_utils import TrainingLog
-from src.models.q_learning import config
+from src.models.dqn import config
 
 
 class ReplayBuffer:
