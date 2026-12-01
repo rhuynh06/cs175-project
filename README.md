@@ -5,6 +5,35 @@ Team:
 - Ryan Huynh (`huynhrd1@uci.edu`)
 - Nickolas Yang (`yangnx@uci.edu`)
 
+## File Description
+
+- **src/**
+  - **models/**
+    - **actor_critic/** + **dqn/** + **policy_gradient/** + **ppo/** + **q_learning/** + **q_learning_2d/**
+      - `agent.py` : contains the agent's encapsulating class (e.g.: `A2C`, `DQN`, `PG`, `PPOAgent`, `QLearningAgent`) and network / helper classes (e.g.: `ReplayBuffer`, `QNetwork`, `PolicyNetwork`)
+      - `config.py` : contains our chosen hyperparameters for the agent (e.g.: `MAX_STEPS`, `TRAIN_EPISODES`, `LR`, `GAMMA`, `ENTROPY_COEF`, etc...)
+      - `train.py` : executing this trains the agent and saves outputs / weights to `src/outputs`
+  - **utils/**
+    - `policies.py` : helper functions greedy policy and epsilon-greedy policy
+    - `training_utils.py` : has `cave_metadata` function to return a formatted dictionary of metadata, `TrainingLog` class to record training progress
+  - `__init__.py` : empty file used to mark `src/` as a Python package
+  - `cave_maps.py` : script to create caves of varying difficulties and templates for agents to navigate
+  - `craftground_quickstart.ipynb` : notebook testing out our 3D cave maps (`src/cave_maps.py`) and `MCEnv` wrapper (`src/environment.py`) before plugging in the RL models
+  - `environment.py` : contains our environment class, `MCEnv`, connecting our cave maps in `cave_maps.py` to RL agents 
+  - `evaluate_2d.py` : evaluate 2D cave agents (random and q-learning) with Pygame grid
+  - `evaluate.py` : evaluates all agents after training them with their respective `train.py` file
+  - `mvp_environment` : DESCRIPTION !!!!!!!!
+  - `project.ipynb` : notebook that demonstrates our project
+  - `test_craftground.py` : quick smoke test script to verify MCEnv works in both fast_sim (numpy) and live 3d craftground modes
+- **tests/**
+  - `test_env_and_templates.py` :
+  - `test_mvp.py` : 
+- `.gitignore` : specifies which files and folders Git should ignore and not track
+- `craftground_test.py`
+- `flowchart.png` : image of a flowchart representing our training pipeline
+- `pytest.ini` : configuration file for the pytest
+- `requirements.txt` : lists all external packages and specific versions needed for the code to run
+
 ## Requirements
 
 -  Python 3.11
