@@ -13,7 +13,7 @@ import tqdm
 
 from src.environment import MCEnv
 from src.models.policy_gradient import config
-from src.utils.training_utils import TrainingLog, cave_metadata
+from src.utils.training_utils import TrainingLog, cave_metadata, seed_training
 
 
 class PolicyNetwork(nn.Module):
@@ -141,7 +141,8 @@ class PG:
                  lr             : float=config.LR,
                  gamma          : float=config.GAMMA,
                  entropy_coef   : float=config.ENTROPY_COEF,
-                 device         : str="cpu") -> None:
+                 device         : str="cpu",
+                 seed           : int=config.SEED) -> None:
         """
         params
             s_size          : state dimension size
@@ -152,6 +153,8 @@ class PG:
             entropy_coef    : entropy coefficient
             device          : "cuda:0" or "cpu"
         """
+        self.seed = seed
+        seed_training(seed)  # Seed before initializing network weights.
         self.metadata = None  # Filled from the actual training environment.
         self.gamma = gamma
         self.entropy_coef = entropy_coef
@@ -193,7 +196,11 @@ class PG:
         returns
             scores          : list of total reward per episode
         """
+        # Restart random streams so other notebook cells do not change this run.
+        seed_training(self.seed)
+        env.action_space.seed(self.seed)
         self.metadata = cave_metadata(env)
+        self.metadata["training_seed"] = self.seed
         log = TrainingLog(path=log_path, every=log_interval, disp=disp)
         scores = []
 
@@ -202,7 +209,7 @@ class PG:
             saved_log_probs = []
             saved_entropies = []
             rewards = []
-            state, info = env.reset()
+            state, info = env.reset(seed=self.seed if episode == 0 else None)
             done = False
 
             # generate an episode (S,A,R...,S,A,R) following the given policy

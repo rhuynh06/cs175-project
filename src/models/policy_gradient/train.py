@@ -13,6 +13,7 @@ def main():
             h_size=config.HIDDEN_SIZE,
             lr=config.LR,
             gamma=config.GAMMA,
+            seed=config.SEED,
         )
 
         # load weights

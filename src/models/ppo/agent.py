@@ -14,7 +14,7 @@ import tqdm
 
 from src.environment import MCEnv
 from src.models.ppo import config
-from src.utils.training_utils import TrainingLog, cave_metadata
+from src.utils.training_utils import TrainingLog, cave_metadata, seed_training
 
 
 class ActorCriticNetwork(nn.Module):
@@ -106,7 +106,8 @@ class PPOAgent:
         batch_size      : int=config.BATCH_SIZE,
         rollout_size    : int=config.ROLLOUT_SIZE,
         epochs          : int=config.EPOCHS,
-        device          : str="cpu"
+        device          : str="cpu",
+        seed            : int=config.SEED
     ):
         """
         params
@@ -128,6 +129,8 @@ class PPOAgent:
         self.s_size = s_size
         self.a_size = a_size
 
+        self.seed = seed
+        seed_training(seed)  # Seed before initializing network weights.
         self.metadata = None  # Filled from the actual training environment.
         self.gamma = gamma
         self.entropy_coef = entropy_coef
@@ -347,11 +350,15 @@ class PPOAgent:
         # collect rollouts, compute returns R_t and advantages A_t = R_t - V(s_t),
         # then optimize the clipped actor objective + critic MSE loss - entropy bonus
 
+        # Restart random streams so other notebook cells do not change this run.
+        seed_training(self.seed)
+        env.action_space.seed(self.seed)
         self.metadata = cave_metadata(env)
+        self.metadata["training_seed"] = self.seed
         log = TrainingLog(path=log_path, every=log_interval, disp=disp)
         scores = []
 
-        state, info = env.reset()
+        state, info = env.reset(seed=self.seed)
         state = torch.from_numpy(state)
         episode_reward = 0.0
 

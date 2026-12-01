@@ -118,7 +118,7 @@ def main():
     try:
         # initialize
         env = MCEnv(max_steps=config.MAX_STEPS)
-        a2c = A2C()
+        a2c = A2C(seed=config.SEED)
 
         # load weights
         # a2c.load(config.ACTOR_WEIGHT_PATH, config.CRITIC_WEIGHT_PATH) # comment out if training from scratch

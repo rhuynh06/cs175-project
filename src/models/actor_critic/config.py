@@ -15,8 +15,7 @@ GRID_SIZE = 5
 MAX_STEPS = 100
 TRAIN_EPISODES = 1000
 EVAL_EPISODES = 100
-TRAIN_MAP_SEEDS = [50, 51, 52, 53, 54] # training layouts
-EVAL_SEED = 54 # eval layout
+SEED = 50  # Initialization, sampled actions, and environment random stream.
 
 ACTOR_WEIGHT_PATH = Path(__file__).resolve().parents[2] / "outputs" / "actor.npz"
 CRITIC_WEIGHT_PATH = Path(__file__).resolve().parents[2] / "outputs" / "critic.npz"

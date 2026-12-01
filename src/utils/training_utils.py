@@ -1,7 +1,16 @@
 import csv
+import random
+import torch
 import hashlib
 from pathlib import Path
 import numpy as np
+
+
+def seed_training(seed):
+    """Repeat initialization and sampled actions for a chosen training seed."""
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
 
 
 def cave_metadata(env):

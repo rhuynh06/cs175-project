@@ -6,7 +6,7 @@ from pathlib import Path
 import tqdm # progress bar
 
 from src.environment import MCEnv
-from src.utils.training_utils import TrainingLog, cave_metadata
+from src.utils.training_utils import TrainingLog, cave_metadata, seed_training
 from src.models.actor_critic import config
 
 
@@ -19,7 +19,8 @@ class A2C(torch.nn.Module):
                  actor_lr       : float = config.ACTOR_LR,
                  critic_lr      : float = config.CRITIC_LR,
                  entropy_coef   : float = config.ENTROPY_COEF,
-                 gamma          : float = config.GAMMA):
+                 gamma          : float = config.GAMMA,
+                 seed           : int = config.SEED):
         """
         parameters
             s_size      : observation (state) space, dim of state vector from env
@@ -35,6 +36,8 @@ class A2C(torch.nn.Module):
 
         self.device = torch.device(device)
         self.entropy_coef = entropy_coef
+        self.seed = seed
+        seed_training(seed)  # Seed before initializing network weights.
         self.metadata = None  # Filled from the actual training environment.
         self.gamma = gamma
 
@@ -107,7 +110,11 @@ class A2C(torch.nn.Module):
         returns
             scores          : list of the total rewards per episode
         """
+        # Restart random streams so other notebook cells do not change this run.
+        seed_training(self.seed)
+        env.action_space.seed(self.seed)
         self.metadata = cave_metadata(env)
+        self.metadata["training_seed"] = self.seed
         log = TrainingLog(path=log_path, every=log_interval, disp=disp)
         success = 0
         fail = 0
@@ -116,7 +123,7 @@ class A2C(torch.nn.Module):
 
         # training loop
         for episode in tqdm.tqdm(range(n_episodes), desc="A2C training loop"):
-            state, info = env.reset()
+            state, info = env.reset(seed=self.seed if episode == 0 else None)
             state = torch.from_numpy(state)
             done = False
             episode_reward = 0.0

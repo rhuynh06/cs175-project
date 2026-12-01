@@ -14,6 +14,7 @@ def main():
             h_size=config.HIDDEN_SIZE,
             lr=config.LR,
             gamma=config.GAMMA,
+            seed=config.SEED,
             clip_eps=config.CLIP_EPS,
         )
         with torch.autograd.set_detect_anomaly(True, check_nan=False):
