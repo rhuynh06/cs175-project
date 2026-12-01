@@ -1,27 +1,14 @@
+"""Evaluate saved 3D agents on all caves; reusable metrics and viewer helpers."""
+import csv
+import hashlib
 import json
 from pathlib import Path
+
 import numpy as np
 import torch
 
-# environment
 from src.environment import MCEnv
-
-# agents
-from src.models.random_agent import RandomAgent
-from src.models.q_learning.agent import QLearningAgent
-from src.models.dqn.agent import DQN
-from src.models.policy_gradient.agent import PG
-from src.models.actor_critic.agent import A2C
-from src.models.ppo.agent import PPOAgent
-
-# config files
-from src.models.q_learning import config
-from src.models.dqn import config as dqn_config
-from src.models.policy_gradient import config as pg_config
-from src.models.actor_critic import config as a2c_config
-from src.models.ppo import config as ppo_config
-
-# training utils
+from src.models import A2C, DQN, PG, PPOAgent, QLearningAgent, RandomAgent
 from src.utils.training_utils import cave_metadata
 
 
@@ -109,74 +96,124 @@ def evaluate_agent(env, select_action_fn, n_eval_episodes=20, seed=50, viewer=No
     }
 
 
-def main():
-    env = MCEnv(map_name=config.MAP_NAME, mode=config.MODE, max_steps=config.MAX_STEPS)
-    viewer = None
-    try:
-        metadata = cave_metadata(env)
 
-        # Random Agent (baseline)
-        agents = {"random": RandomAgent(int(env.action_space.n), seed=config.SEED)}
+OUTPUT_DIR = Path(__file__).resolve().parent / "outputs"
+MAPS = ("easy_cave", "medium_cave", "hard_cave")
+CHECKPOINTS = {
+    "Q-learning": ("q_learning_easy_cave.npz",),
+    "DQN": ("dqn_easy_cave.pt",),
+    "REINFORCE": ("reinforce.npz",),
+    "A2C": ("actor.npz", "critic.npz"),
+    "PPO": ("ppo.npz",),
+}
 
-        q_path = config.MODEL_PATH
-        dqn_path = dqn_config.MODEL_PATH.with_name(f"dqn_{config.MAP_NAME}.pt")
-        pg_path = pg_config.MODEL_PATH
-        a_path = a2c_config.ACTOR_WEIGHT_PATH
-        c_path = a2c_config.CRITIC_WEIGHT_PATH
-        ppo_path = ppo_config.MODEL_PATH
 
-        # Q-Learning Agent
-        if q_path.exists():
-            agent = QLearningAgent(metadata, seed=config.SEED)
-            agent.load(q_path)
-            agents["q_learning"] = agent
+def load_agents(output_dir=OUTPUT_DIR, seed=50):
+    """Load available models; skip a model if any required weight file is missing."""
+    output_dir = Path(output_dir)
+    agents = {"Random": RandomAgent(6, seed=seed)}
+    training_maps = {"Random": None}
+    for name, filenames in CHECKPOINTS.items():
+        missing = [filename for filename in filenames if not (output_dir / filename).is_file()]
+        if missing:
+            print(f"Skipping {name}: missing {', '.join(missing)}")
+            continue
+        path = output_dir / filenames[0]
+        if name == "Q-learning":
+            with np.load(path, allow_pickle=False) as data:
+                metadata = json.loads(str(data["metadata"]))
+            agent = QLearningAgent(metadata, seed=seed)
+        elif name == "DQN":
+            data = torch.load(path, map_location="cpu", weights_only=True)
+            state_size, action_size, hidden_size = data["architecture"]
+            agent = DQN(s_size=state_size, a_size=action_size, h_size=hidden_size,
+                        metadata=data["metadata"], seed=seed)
+        else:
+            with np.load(path, allow_pickle=False) as weights:
+                hidden_size = weights["arr_0"].shape[0]
+            agent = {"REINFORCE": PG, "A2C": A2C, "PPO": PPOAgent}[name](h_size=hidden_size)
+        if name == "A2C":
+            agent.load(path, output_dir / "critic.npz")
+        else:
+            agent.load(path)
+        agents[name] = agent
+        training_maps[name] = (agent.metadata or {}).get("map")
+    return agents, training_maps
 
-        # DQN Agent
-        if dqn_path.exists():
-            agent = DQN(h_size=dqn_config.HIDDEN_SIZE, metadata=metadata, seed=config.SEED)
-            agent.load(dqn_path)
-            agents["dqn"] = agent
 
-        # REINFORCE Agent
-        if pg_path.exists():
-            agent = PG()
-            agent.load(pg_path)
-            agents["pg"] = agent
+def q_policy_for_cave(trained_agent, env, seed):
+    # Decode target observations using target dimensions and diamond counts.
+    # Reuse learned absolute-state keys; unseen keys get zero values (random ties).
+    policy = QLearningAgent(cave_metadata(env), seed=seed)
+    policy.q = trained_agent.q
+    return policy
 
-        # A2C Agent
-        if a_path.exists() and c_path.exists():
-            agent = A2C()
-            agent.load(a_path, c_path)
-            agents["a2c"] = agent
 
-        # PPO Agent
-        if ppo_path.exists():
-            agent = PPOAgent()
-            agent.load(ppo_path)
-            agents["ppo"] = agent
-
-        # if craftground mode, setup OpenCV viewer
-        if env.mode == "craftground":
-            viewer = CraftGroundViewer()
-
-        # evaluate each agent
-        results = {}
-        for name, agent in agents.items():
-            results[name] = evaluate_agent(env, lambda obs, info: agent.act(obs),
-                                           n_eval_episodes=config.EVAL_EPISODES, seed=config.SEED,
-                                           viewer=viewer, agent_name=name)
-
-        # print results
-        print(json.dumps({"map": config.MAP_NAME, "results": results}, indent=2))
-
-    except KeyboardInterrupt: # allow user to stop evaluation early (no partial results)
-        print("Evaluation stopped; incomplete results are not reported.")
-    finally:
+def run_suite(output_dir=OUTPUT_DIR, n_episodes=50, seed=50, max_steps=100):
+    """Evaluate available agents on each cave, with settings and source hashes."""
+    if n_episodes < 1 or max_steps < 1:
+        raise ValueError("Episode count and step limit must be positive")
+    output_dir = Path(output_dir)
+    torch.set_num_threads(1)
+    agents, training_maps = load_agents(output_dir, seed)
+    rows = []
+    for map_name in MAPS:
+        env = MCEnv(map_name=map_name, mode="fast_sim", max_steps=max_steps)
         try:
-            if viewer is not None:
-                viewer.close()
+            for name, trained in agents.items():
+                torch.manual_seed(seed)
+                if name == "Q-learning":
+                    agent = q_policy_for_cave(trained, env, seed)
+                    evaluation_kind = "same map" if training_maps[name] == map_name else "transfer"
+                else:
+                    agent = trained
+                    evaluation_kind = ("baseline" if name == "Random" else
+                                       "training map unknown" if training_maps[name] is None else
+                                       "same map" if training_maps[name] == map_name else "transfer")
+                if hasattr(agent, "rng"):
+                    agent.rng = np.random.default_rng(seed)
+                metrics = evaluate_agent(env, lambda obs, info: agent.act(obs),
+                                         n_eval_episodes=n_episodes, seed=seed)
+                # Strict JSON uses null, rather than NaN, when no episode succeeds.
+                metrics = {k: None if isinstance(v, float) and not np.isfinite(v) else v
+                           for k, v in metrics.items()}
+                rows.append({"map": map_name, "agent": name,
+                             "training_map": training_maps[name],
+                             "evaluation_kind": evaluation_kind, **metrics})
         finally:
             env.close()
+    return {
+        "settings": {"mode": "fast_sim", "episodes_per_pair": n_episodes,
+                     "seed": seed, "max_steps": max_steps, "explore": False,
+                     "rng_reset_per_pair": True},
+        "checkpoint_sha256": {name: hashlib.sha256((output_dir / name).read_bytes()).hexdigest()
+                              for agent_name in agents if agent_name in CHECKPOINTS
+                              for name in CHECKPOINTS[agent_name]},
+        "notes": ["Fixed caves: reset seeds do not create new layouts.",
+                  "Legacy checkpoints without metadata have an unknown training map.",
+                  "Q-learning uses target-cave state decoding with the unchanged saved Q-table.",
+                  "This evaluates existing checkpoints; it does not train map-specific models."],
+        "results": rows,
+    }
+
+
+def save_results(report, output_dir=OUTPUT_DIR):
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    (output_dir / "evaluation_all_caves.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
+    with (output_dir / "evaluation_all_caves.csv").open("w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=list(report["results"][0]))
+        writer.writeheader()
+        writer.writerows(report["results"])
+
+
+def main():
+    report = run_suite()
+    save_results(report)
+    for row in report["results"]:
+        print(f"{row['map']:12} {row['agent']:10} | success {row['success_rate']:.0%} "
+              f"| return {row['mean_reward']:.2f} | steps {row['mean_steps']:.1f}")
+    print(f"Saved evaluation_all_caves.json and .csv to {OUTPUT_DIR}")
 
 
 if __name__ == "__main__":
