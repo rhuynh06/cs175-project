@@ -8,11 +8,6 @@ import math
 import os
 from pathlib import Path
 
-import craftground
-from craftground import ActionSpaceVersion, InitialEnvironmentConfig
-from craftground.environment.action_space import no_op_v2
-from craftground.initial_environment_config import DaylightMode, Difficulty, GameMode, WorldType
-from craftground.screen_encoding_modes import ScreenEncodingMode
 import gymnasium as gym
 from gymnasium import spaces
 import numpy as np
@@ -146,6 +141,12 @@ class MCEnv(gym.Env):
 
     def _init_craftground(self):
         """ Launch CraftGround 1.21 in peaceful survival mode with our cave commands. """
+        # import craftground lazily so fast_sim works on colab without craftground or java
+        import craftground
+        from craftground import ActionSpaceVersion, InitialEnvironmentConfig
+        from craftground.initial_environment_config import DaylightMode, Difficulty, GameMode, WorldType
+        from craftground.screen_encoding_modes import ScreenEncodingMode
+
         ensure_java_21()
 
         # compile our CaveMapSpec numpy grid into /fill and /setblock commands that run when the world boots
@@ -486,6 +487,8 @@ class MCEnv(gym.Env):
 
     def _step_craftground(self, action):
         """ Translate one discrete action into multi-tick CraftGround controls. """
+        from craftground.environment.action_space import no_op_v2
+
         # in actual 3d minecraft, actions take multiple game ticks (1 tick = 0.05s):
         # walking 1 block takes ~4 ticks, and breaking stone/diamond_ore with an iron pickaxe takes ~25-30 ticks
         prev_diamonds = self._diamonds_collected

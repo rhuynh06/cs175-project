@@ -61,7 +61,7 @@ class QNetwork(nn.Module):
 class DQN:
     def __init__(self, s_size=34, a_size=6, h_size=64, lr=1e-3, gamma=0.99,
                  epsilon=1.0, batch_size=64, buffer_capacity=50000,
-                 target_update_freq=200, learning_starts=500, device="cpu", seed=50, metadata=None):
+                 target_update_freq=200, learning_starts=500, device=None, seed=50, metadata=None):
         # validate params
         if batch_size < 1 or buffer_capacity < batch_size or target_update_freq < 1 or learning_starts < 0:
             raise ValueError("Invalid replay buffer or update settings")
@@ -72,6 +72,9 @@ class DQN:
         self.batch_size, self.learning_starts = batch_size, learning_starts
         self.target_update_freq = target_update_freq
 
+        # auto-pick cuda when available if no device was passed - for Colab
+        if device is None:
+            device = "cuda" if torch.cuda.is_available() else "cpu"
         self.device = torch.device(device)
         self.metadata = metadata # for checkpoint
         self.rng = np.random.default_rng(seed) # for epislon-greedy
