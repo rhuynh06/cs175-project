@@ -1,6 +1,7 @@
 """Evaluate saved 3D agents on all caves; reusable metrics and viewer helpers."""
 import csv
 import hashlib
+import importlib
 import json
 from pathlib import Path
 
@@ -10,6 +11,40 @@ import torch
 from src.environment import MCEnv
 from src.models import A2C, DQN, PG, PPOAgent, QLearningAgent, RandomAgent
 from src.utils.training_utils import cave_metadata
+
+
+class FastSimViewer:
+    """Show the simulator's top-down RGB grid in Pygame at a watchable speed."""
+    def __init__(self):
+        import pygame
+        self.pygame = pygame
+        pygame.display.init()
+        self.window = None
+        self.clock = pygame.time.Clock()
+
+    def show(self, env, agent_name, episode, steps):
+        pygame = self.pygame
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT or (
+                event.type == pygame.KEYDOWN and event.key in (pygame.K_q, pygame.K_ESCAPE)
+            ):
+                raise KeyboardInterrupt
+        frame = np.asarray(env.render(), dtype=np.uint8)
+        surface = pygame.surfarray.make_surface(frame.transpose(1, 0, 2))
+        size = (surface.get_width() * 2, surface.get_height() * 2)
+        if self.window is None or self.window.get_size() != size:
+            self.window = pygame.display.set_mode(size)
+        pygame.display.set_caption(
+            f"Fast simulator | {env.cave_map.name} | {agent_name} | "
+            f"episode {episode} | step {steps} | Q / Esc to close"
+        )
+        self.window.blit(pygame.transform.scale(surface, size), (0, 0))
+        pygame.display.flip()
+        self.clock.tick(env.metadata.get("render_fps", 10))
+
+    def close(self):
+        self.pygame.display.quit()
+        self.window = None
 
 
 class CraftGroundViewer:
@@ -108,26 +143,29 @@ CHECKPOINTS = {
 }
 
 
-def load_agents(output_dir=OUTPUT_DIR, seed=50):
+def load_agents(output_dir=OUTPUT_DIR, seed=50, checkpoints=None):
     """Load available models; skip a model if any required weight file is missing."""
     output_dir = Path(output_dir)
     agents = {"Random": RandomAgent(6, seed=seed)}
     training_maps = {"Random": None}
-    for name, filenames in CHECKPOINTS.items():
+    for name, filenames in (CHECKPOINTS if checkpoints is None else checkpoints).items():
         missing = [filename for filename in filenames if not (output_dir / filename).is_file()]
         if missing:
             print(f"Skipping {name}: missing {', '.join(missing)}")
             continue
         path = output_dir / filenames[0]
+        # Q-Learning: q-table and metadata (.npz)
         if name == "Q-learning":
             with np.load(path, allow_pickle=False) as data:
                 metadata = json.loads(str(data["metadata"]))
             agent = QLearningAgent(metadata, seed=seed)
+        # DQN: PyTorch model and metadata (.pt)
         elif name == "DQN":
             data = torch.load(path, map_location="cpu", weights_only=True)
             state_size, action_size, hidden_size = data["architecture"]
             agent = DQN(s_size=state_size, a_size=action_size, h_size=hidden_size,
                         metadata=data["metadata"], seed=seed)
+        # PG, A2C, PPO: network weight arrays and metadata (.npz)
         else:
             with np.load(path, allow_pickle=False) as weights:
                 hidden_size = weights["arr_0"].shape[0]
@@ -149,16 +187,29 @@ def q_policy_for_cave(trained_agent, env, seed):
     return policy
 
 
-def run_suite(output_dir=OUTPUT_DIR, n_episodes=50, seed=50, max_steps=100):
+def run_suite(output_dir=OUTPUT_DIR, n_episodes=50, seed=50, max_steps=100,
+              *, mode="fast_sim", maps=MAPS, agent_names=None, viewer=None, checkpoints=None):
     """Evaluate available agents on each cave, with settings and source hashes."""
     if n_episodes < 1 or max_steps < 1:
         raise ValueError("Episode count and step limit must be positive")
+    if mode not in ("fast_sim", "craftground"):
+        raise ValueError(f"Unknown environment mode: {mode}")
+    if not maps or any(name not in MAPS for name in maps):
+        raise ValueError("Select at least one supported cave")
     output_dir = Path(output_dir)
     torch.set_num_threads(1)
-    agents, training_maps = load_agents(output_dir, seed)
+    checkpoint_files = CHECKPOINTS if checkpoints is None else checkpoints
+    agents, training_maps = load_agents(output_dir, seed, checkpoint_files)
+    if agent_names is not None:
+        missing = set(agent_names) - agents.keys()
+        if missing:
+            raise ValueError(f"Requested agents unavailable: {', '.join(sorted(missing))}")
+        agents = {name: agents[name] for name in agent_names}
+        if not agents:
+            raise ValueError("Select at least one agent")
     rows = []
-    for map_name in MAPS:
-        env = MCEnv(map_name=map_name, mode="fast_sim", max_steps=max_steps)
+    for map_name in maps:
+        env = MCEnv(map_name=map_name, mode=mode, max_steps=max_steps)
         try:
             for name, trained in agents.items():
                 torch.manual_seed(seed)
@@ -173,7 +224,8 @@ def run_suite(output_dir=OUTPUT_DIR, n_episodes=50, seed=50, max_steps=100):
                 if hasattr(agent, "rng"):
                     agent.rng = np.random.default_rng(seed)
                 metrics = evaluate_agent(env, lambda obs, info: agent.act(obs),
-                                         n_eval_episodes=n_episodes, seed=seed)
+                                         n_eval_episodes=n_episodes, seed=seed,
+                                         viewer=viewer, agent_name=name)
                 # Strict JSON uses null, rather than NaN, when no episode succeeds.
                 metrics = {k: None if isinstance(v, float) and not np.isfinite(v) else v
                            for k, v in metrics.items()}
@@ -183,12 +235,12 @@ def run_suite(output_dir=OUTPUT_DIR, n_episodes=50, seed=50, max_steps=100):
         finally:
             env.close()
     return {
-        "settings": {"mode": "fast_sim", "episodes_per_pair": n_episodes,
+        "settings": {"mode": mode, "episodes_per_pair": n_episodes,
                      "seed": seed, "max_steps": max_steps, "explore": False,
                      "rng_reset_per_pair": True},
         "checkpoint_sha256": {name: hashlib.sha256((output_dir / name).read_bytes()).hexdigest()
-                              for agent_name in agents if agent_name in CHECKPOINTS
-                              for name in CHECKPOINTS[agent_name]},
+                              for agent_name in agents if agent_name in checkpoint_files
+                              for name in checkpoint_files[agent_name]},
         "notes": ["Fixed caves: reset seeds do not create new layouts.",
                   "Legacy checkpoints without metadata have an unknown training map.",
                   "Q-learning uses target-cave state decoding with the unchanged saved Q-table.",
@@ -207,11 +259,62 @@ def save_results(report, output_dir=OUTPUT_DIR):
         writer.writerows(report["results"])
 
 
+MODEL_CONFIGS = {
+    "Q-learning": "q_learning", "DQN": "dqn", "REINFORCE": "policy_gradient",
+    "A2C": "actor_critic", "PPO": "ppo",
+}
+
+
+def run_configured():
+    """Evaluate each available checkpoint using its own training module's config."""
+    reports = []
+    for name, module in MODEL_CONFIGS.items():
+        config = importlib.import_module(f"src.models.{module}.config")
+        paths = ([config.ACTOR_WEIGHT_PATH, config.CRITIC_WEIGHT_PATH] if name == "A2C"
+                 else [config.MODEL_PATH])
+        paths = [Path(path) for path in paths]
+        missing = [str(path) for path in paths if not path.is_file()]
+        if missing:
+            print(f"Skipping {name}: missing {', '.join(missing)}", flush=True)
+            continue
+        mode = config.MODE
+        maps = [config.MAP_NAME]
+        episodes = config.EVAL_EPISODES
+        max_steps = config.MAX_STEPS
+        seed = config.SEED
+        print(f"{name}: mode={mode}, maps={maps}, episodes={episodes}, "
+              f"max_steps={max_steps}, seed={seed}, viewer=True", flush=True)
+        viewer = CraftGroundViewer() if mode == "craftground" else FastSimViewer()
+        try:
+            report = run_suite(n_episodes=episodes, seed=seed, max_steps=max_steps,
+                               mode=mode, maps=maps, agent_names=[name], viewer=viewer,
+                               checkpoints={name: tuple(map(str, paths))})
+        finally:
+            if viewer is not None:
+                viewer.close()
+        # Preserve per-agent settings when configs use different environments or budgets.
+        for row in report["results"]:
+            row.update(mode=mode, seed=seed, max_steps=max_steps)
+        reports.append(report)
+    if not reports:
+        raise FileNotFoundError("No configured checkpoints found; train an agent first.")
+    return {
+        "settings": {"source": "per-model configs", "runs": [r["settings"] for r in reports]},
+        "checkpoint_sha256": {k: v for r in reports for k, v in r["checkpoint_sha256"].items()},
+        "notes": reports[0]["notes"],
+        "results": [row for r in reports for row in r["results"]],
+    }
+
+
 def main():
-    report = run_suite()
-    save_results(report)
+    try:
+        report = run_configured()
+    except KeyboardInterrupt:
+        print("Evaluation stopped; no results saved.")
+        return
+    save_results(report, OUTPUT_DIR)
     for row in report["results"]:
-        print(f"{row['map']:12} {row['agent']:10} | success {row['success_rate']:.0%} "
+        print(f"{row['mode']:12} {row['map']:12} {row['agent']:10} | success {row['success_rate']:.0%} "
               f"| return {row['mean_reward']:.2f} | steps {row['mean_steps']:.1f}")
     print(f"Saved evaluation_all_caves.json and .csv to {OUTPUT_DIR}")
 

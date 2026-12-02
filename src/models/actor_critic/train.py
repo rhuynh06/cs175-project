@@ -117,7 +117,7 @@ def test_baseline(env           : MCEnv,
 def main():
     try:
         # initialize
-        env = MCEnv(max_steps=config.MAX_STEPS)
+        env = MCEnv(map_name=config.MAP_NAME, mode=config.MODE, max_steps=config.MAX_STEPS)
         a2c = A2C(seed=config.SEED)
 
         # load weights
