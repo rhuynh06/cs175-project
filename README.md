@@ -12,6 +12,7 @@ Team:
 - `project.html`: html version of project.ipynb with outputs
 - `flowchart.png`: diagram of the reinforcement learning pipeline
 - `requirements.txt`: lists all external packages and specific versions needed for the code to run
+- `requirements-colab.txt`: lightweight packages for running fast_sim RL training on Google Colab GPUs
 - `pytest.ini`: configuration file for the pytest
 - `.gitignore`: specifies which files and folders Git should ignore and not track
 - **src/**
@@ -23,6 +24,8 @@ Team:
   - `evaluate_2d.py`: evaluate 2D cave agents (random and q-learning) with Pygame grid
   - `test_craftground.py`: quick smoke test script to verify MCEnv works in both fast_sim (numpy) and live 3D craftground modes
   - `craftground_test.py`: testing CraftGround visual
+  - `colab_runner.py`: CLI helper to sync local code, run fast_sim training on Google Colab GPUs, and download src/outputs/
+  - `colab_train.ipynb`: Colab notebook for running GPU fast_sim training (DQN and SB3 PPO) in the browser
   - `craftground_quickstart.ipynb`: notebook testing out our 3D cave maps (src/cave_maps.py) and MCEnv wrapper (src/environment.py) before plugging in the RL models
   - **models/**
     - `__init__.py`: exports the agent and network classes for convenient imports.
@@ -179,3 +182,15 @@ python -m src.evaluate
 Runs 50 episodes for each of six agents on three caves (900 total) using existing checkpoints in fast simulation. Saves `src/outputs/evaluation_all_caves.json` (settings, checkpoint hashes, and metrics) and `src/outputs/evaluation_all_caves.csv` (one row per model/map pair).
 
 Evaluation skips models with missing checkpoint files and prints the missing filenames. A2C requires both actor and critic weights.
+
+## Running on Google Colab
+
+For GPU training in `fast_sim` mode (no Java or CraftGround needed), install `requirements-colab.txt` and open `src/colab_train.ipynb` in Colab, or run from the terminal with `google-colab-cli` (one-time login via `colab whoami`). The helper defaults to a `T4` GPU (use `--gpu L4` for heavier runs) and syncs local `src/` edits and `src/outputs/` files:
+
+```sh
+python -m src.colab_runner up --gpu T4
+python -m src.colab_runner run --module src.models.dqn.train
+python -m src.colab_runner stop
+```
+
+Pass `--ephemeral` to `run` to auto-stop the VM when a job finishes, or `--drive-dir <folder>` to also back up `src/outputs/` to Google Drive.
