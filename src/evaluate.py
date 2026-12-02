@@ -142,9 +142,9 @@ CHECKPOINTS = {
     "PPO": ("ppo.npz",),
 }
 
-# Sampling changes action selection only; training weights/entropy are unchanged.
-STOCHASTIC = True
-EVAL_EPSILON = 0.05
+# evaluation settings
+STOCHASTIC = False # false=greedy, true=sampled/epsilon-greedy
+EVAL_EPSILON = 0.05  # Used only for stochastic Q-learning/DQN evaluation.
 
 
 def load_agents(output_dir=OUTPUT_DIR, seed=50, checkpoints=None):
@@ -193,8 +193,10 @@ def q_policy_for_cave(trained_agent, env, seed):
 
 def run_suite(output_dir=OUTPUT_DIR, n_episodes=50, seed=50, max_steps=100,
               *, mode="fast_sim", maps=MAPS, agent_names=None, viewer=None, checkpoints=None,
-              stochastic=STOCHASTIC, eval_epsilon=EVAL_EPSILON):
+              stochastic=None, eval_epsilon=None):
     """Evaluate available agents on each cave, with settings and source hashes."""
+    stochastic = STOCHASTIC if stochastic is None else stochastic
+    eval_epsilon = EVAL_EPSILON if eval_epsilon is None else eval_epsilon
     if n_episodes < 1 or max_steps < 1:
         raise ValueError("Episode count and step limit must be positive")
     if not 0 <= eval_epsilon <= 1:
@@ -251,7 +253,8 @@ def run_suite(output_dir=OUTPUT_DIR, n_episodes=50, seed=50, max_steps=100,
     return {
         "settings": {"mode": mode, "episodes_per_pair": n_episodes,
                      "seed": seed, "max_steps": max_steps, "explore": stochastic,
-                     "eval_epsilon": eval_epsilon,
+                     "policy": "stochastic" if stochastic else "deterministic",
+                     "eval_epsilon": eval_epsilon if stochastic else 0.0,
                      "rng_reset_per_pair": True},
         "checkpoint_sha256": {name: hashlib.sha256((output_dir / name).read_bytes()).hexdigest()
                               for agent_name in agents if agent_name in checkpoint_files
@@ -304,7 +307,7 @@ def run_configured(show_viewer=True):
         names = [name] if setup in baseline_setups else ["Random", name]
         print(f"{name}: mode={mode}, maps={maps}, episodes={episodes}, "
               f"max_steps={max_steps}, seed={seed}, stochastic={STOCHASTIC}, "
-              f"eval_epsilon={EVAL_EPSILON}, viewer={show_viewer}", flush=True)
+              f"eval_epsilon={EVAL_EPSILON if STOCHASTIC else 0.0}, viewer={show_viewer}", flush=True)
         viewer = (CraftGroundViewer() if mode == "craftground" else FastSimViewer()) if show_viewer else None
         try:
             report = run_suite(n_episodes=episodes, seed=seed, max_steps=max_steps,
