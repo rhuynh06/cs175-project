@@ -94,6 +94,14 @@ python -m src.craftground_test
 
 # Unit tests
 pytest -v
+
+# Train all
+python -m src.models.q_learning.train && \
+python -m src.models.dqn.train && \
+python -m src.models.policy_gradient.train && \
+python -m src.models.actor_critic.train && \
+python -m src.models.ppo.train && \
+python -m src.evaluate
 ```
 
 ## 3D Q-learning and DQN (Ryan)
