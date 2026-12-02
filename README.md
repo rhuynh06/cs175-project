@@ -14,17 +14,12 @@ Team:
 - `requirements.txt`: lists all external packages and specific versions needed for the code to run
 - `pytest.ini`: configuration file for the pytest
 - `.gitignore`: specifies which files and folders Git should ignore and not track
-- **demo_data/** (bundled demonstration inputs, less than 5 MB total)
-  - `q_learning_easy_cave.npz`: pretrained sparse Q-table and cave compatibility metadata.
-  - `dqn_easy_cave.pt`: pretrained DQN parameters, architecture, and cave compatibility metadata.
-  - `q_learning_easy_cave.csv`: offline Q-learning episode rewards and outcome metrics.
-  - `dqn_easy_cave.csv`: offline DQN episode rewards, outcome metrics, and losses.
 - **src/**
   - `__init__.py`: empty file used to mark src/ as a Python package
   - `cave_maps.py`: defines cave layouts, block types, and Minecraft world-building commands.
   - `environment.py`: provides the shared 3D Gymnasium cave environment in fast simulation or CraftGround mode.
   - `mvp_environment.py`: 2D Gymnasium cave grid with randomized diamonds and lava, a safe path, and Pygame rendering (for proposal)
-  - `evaluate.py`: evaluates all agents after training them with their respective train.py file
+  - `evaluate.py`: evaluates all agents on every cave
   - `evaluate_2d.py`: evaluate 2D cave agents (random and q-learning) with Pygame grid
   - `test_craftground.py`: quick smoke test script to verify MCEnv works in both fast_sim (numpy) and live 3D craftground modes
   - `craftground_test.py`: testing CraftGround visual
@@ -36,6 +31,16 @@ Team:
       - `agent.py`: contains agent's encapsulating class (e.g.: A2C, DQN, PG, PPOAgent, QLearningAgent) and network / helper classes (e.g.: ReplayBuffer, QNetwork, PolicyNetwork)
       - `config.py`: contains agent's hyperparameters (e.g.: MAX_STEPS, TRAIN_EPISODES, LR, GAMMA, ENTROPY_COEF, etc...)
       - `train.py`: executing this trains the agent and saves outputs / weights to src/outputs
+  - **outputs/**
+    - `q_learning_easy_cave.npz`: trained Q-table and cave metadata.
+    - `dqn_easy_cave.pt`: trained DQN weights, architecture, and cave metadata.
+    - `reinforce.npz`: trained REINFORCE policy weights and cave metadata.
+    - `actor.npz`, `critic.npz`: trained A2C actor and critic weights with cave metadata.
+    - `ppo.npz`: trained PPO actor-critic weights and cave metadata.
+    - `q_learning_easy_cave.csv`, `dqn_easy_cave.csv`: per-episode Q-learning and DQN training metrics.
+    - `reinforce_training.csv`, `a2c_training.csv`, `ppo_training.csv`: per-episode policy-gradient and actor-critic training metrics.
+    - `evaluation_all_caves.json`: evaluation settings, checkpoint hashes, and metrics for all agent/cave pairs.
+    - `evaluation_all_caves.csv`: evaluation metrics in tabular form, one row per agent/cave pair.
   - **utils/**
     - `policies.py`: helper functions greedy policy and epsilon-greedy policy
     - `training_utils.py`: has cave_metadata function to return a formatted dictionary of metadata, TrainingLog class to record training progress
@@ -128,8 +133,8 @@ python -m src.models.ppo.train
   - Inspiration from: [GeeksforGeeks](https://www.geeksforgeeks.org/machine-learning/reinforce-algorithm/) and [Homework 2](https://github.com/xhxuciedu/CS175/blob/master/assignments/HW2_2026.ipynb) for base implementation.
 
 - **A2C:**
-  - The actor network (34→128→128→128→6) consists of 3 hidden layers with ReLU activation functions, except for the last layer, which uses Softmax for outputing the action probabilities. The input is a 34-dimensional vector representing the agent's observed state. Each hidden layer has 128 units (by default), and the output of the network is a 6-dimensional vector representing action probabilities. 
-  - The critic network (34→128→128→128→128→1) is the same as above, but it has 4 hidden layers, and it outputs 1 value (without using Softmax), representing the estimated value of being in the current state. 
+  - The actor network (34→128→128→128→6) consists of 3 hidden layers with ReLU activation functions, except for the last layer, which uses Softmax for outputing the action probabilities. The input is a 34-dimensional vector representing the agent's observed state. Each hidden layer has 128 units (by default), and the output of the network is a 6-dimensional vector representing action probabilities.
+  - The critic network (34→128→128→128→128→1) is the same as above, but it has 4 hidden layers, and it outputs 1 value (without using Softmax), representing the estimated value of being in the current state.
   - It takes about 1000 training episodes to learn a meaningful policy for our easy map.
   - Uses `torch.optim.RMSprop` (Root Mean Square Propagation) optimizer for both Actor and Critic networks.
   - Updates parameters after each step during training.
@@ -157,8 +162,12 @@ Similarly, weights and logs are stored under `src/outputs/`:
 
 ## Model Evaluation
 
-Finally, after training each model, evaluate them models by using:
+After training, evaluate all saved models on all three caves:
 
 ```sh
 python -m src.evaluate
 ```
+
+Runs 50 episodes for each of six agents on three caves (900 total) using existing checkpoints in fast simulation. Saves `src/outputs/evaluation_all_caves.json` (settings, checkpoint hashes, and metrics) and `src/outputs/evaluation_all_caves.csv` (one row per model/map pair).
+
+Evaluation skips models with missing checkpoint files and prints the missing filenames. A2C requires both actor and critic weights.
