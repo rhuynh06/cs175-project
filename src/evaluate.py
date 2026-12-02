@@ -284,6 +284,7 @@ MODEL_CONFIGS = {
 def run_configured(show_viewer=True):
     """Evaluate each available checkpoint using its own training module's config."""
     reports = []
+    baseline_setups = set()
     for name, module in MODEL_CONFIGS.items():
         config = importlib.import_module(f"src.models.{module}.config")
         paths = ([config.ACTOR_WEIGHT_PATH, config.CRITIC_WEIGHT_PATH] if name == "A2C"
@@ -298,13 +299,16 @@ def run_configured(show_viewer=True):
         episodes = config.EVAL_EPISODES
         max_steps = config.MAX_STEPS
         seed = config.SEED
+        # Share one random baseline when models use identical evaluation settings.
+        setup = (mode, config.MAP_NAME, episodes, max_steps, seed)
+        names = [name] if setup in baseline_setups else ["Random", name]
         print(f"{name}: mode={mode}, maps={maps}, episodes={episodes}, "
               f"max_steps={max_steps}, seed={seed}, stochastic={STOCHASTIC}, "
-              f"eval_epsilon={EVAL_EPSILON}, viewer=True", flush=True)
-        viewer = CraftGroundViewer() if mode == "craftground" else FastSimViewer()
+              f"eval_epsilon={EVAL_EPSILON}, viewer={show_viewer}", flush=True)
+        viewer = (CraftGroundViewer() if mode == "craftground" else FastSimViewer()) if show_viewer else None
         try:
             report = run_suite(n_episodes=episodes, seed=seed, max_steps=max_steps,
-                               mode=mode, maps=maps, agent_names=[name], viewer=viewer,
+                               mode=mode, maps=maps, agent_names=names, viewer=viewer,
                                checkpoints={name: tuple(map(str, paths))},
                                stochastic=STOCHASTIC, eval_epsilon=EVAL_EPSILON)
         finally:
@@ -314,6 +318,7 @@ def run_configured(show_viewer=True):
         for row in report["results"]:
             row.update(mode=mode, seed=seed, max_steps=max_steps)
         reports.append(report)
+        baseline_setups.add(setup)
     if not reports:
         raise FileNotFoundError("No configured checkpoints found; train an agent first.")
     return {
@@ -326,7 +331,7 @@ def run_configured(show_viewer=True):
 
 def main():
     try:
-        report = run_configured(show_viewer=False) # change to True to skip rendering
+        report = run_configured(show_viewer=False) # change to True to show rendering
     except KeyboardInterrupt:
         print("Evaluation stopped; no results saved.")
         return
