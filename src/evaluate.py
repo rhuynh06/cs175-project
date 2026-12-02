@@ -142,6 +142,10 @@ CHECKPOINTS = {
     "PPO": ("ppo.npz",),
 }
 
+# Sampling changes action selection only; training weights/entropy are unchanged.
+STOCHASTIC = True
+EVAL_EPSILON = 0.05
+
 
 def load_agents(output_dir=OUTPUT_DIR, seed=50, checkpoints=None):
     """Load available models; skip a model if any required weight file is missing."""
@@ -188,10 +192,13 @@ def q_policy_for_cave(trained_agent, env, seed):
 
 
 def run_suite(output_dir=OUTPUT_DIR, n_episodes=50, seed=50, max_steps=100,
-              *, mode="fast_sim", maps=MAPS, agent_names=None, viewer=None, checkpoints=None):
+              *, mode="fast_sim", maps=MAPS, agent_names=None, viewer=None, checkpoints=None,
+              stochastic=STOCHASTIC, eval_epsilon=EVAL_EPSILON):
     """Evaluate available agents on each cave, with settings and source hashes."""
     if n_episodes < 1 or max_steps < 1:
         raise ValueError("Episode count and step limit must be positive")
+    if not 0 <= eval_epsilon <= 1:
+        raise ValueError("Evaluation epsilon must be between 0 and 1")
     if mode not in ("fast_sim", "craftground"):
         raise ValueError(f"Unknown environment mode: {mode}")
     if not maps or any(name not in MAPS for name in maps):
@@ -223,7 +230,13 @@ def run_suite(output_dir=OUTPUT_DIR, n_episodes=50, seed=50, max_steps=100,
                                        "same map" if training_maps[name] == map_name else "transfer")
                 if hasattr(agent, "rng"):
                     agent.rng = np.random.default_rng(seed)
-                metrics = evaluate_agent(env, lambda obs, info: agent.act(obs, explore=True),
+                # Seed once per model/map pair, not once per episode.
+                value_based = name in ("Q-learning", "DQN")
+                if value_based:
+                    agent.epsilon = eval_epsilon if stochastic else 0.0
+                policy_mode = ("random" if name == "Random" else "greedy" if not stochastic
+                               else "epsilon-greedy" if value_based else "sampled")
+                metrics = evaluate_agent(env, lambda obs, info: agent.act(obs, explore=stochastic),
                                          n_eval_episodes=n_episodes, seed=seed,
                                          viewer=viewer, agent_name=name)
                 # Strict JSON uses null, rather than NaN, when no episode succeeds.
@@ -231,12 +244,14 @@ def run_suite(output_dir=OUTPUT_DIR, n_episodes=50, seed=50, max_steps=100,
                            for k, v in metrics.items()}
                 rows.append({"map": map_name, "agent": name,
                              "training_map": training_maps[name],
-                             "evaluation_kind": evaluation_kind, **metrics})
+                             "evaluation_kind": evaluation_kind, "policy_mode": policy_mode,
+                             "eval_epsilon": agent.epsilon if value_based else None, **metrics})
         finally:
             env.close()
     return {
         "settings": {"mode": mode, "episodes_per_pair": n_episodes,
-                     "seed": seed, "max_steps": max_steps, "explore": False,
+                     "seed": seed, "max_steps": max_steps, "explore": stochastic,
+                     "eval_epsilon": eval_epsilon,
                      "rng_reset_per_pair": True},
         "checkpoint_sha256": {name: hashlib.sha256((output_dir / name).read_bytes()).hexdigest()
                               for agent_name in agents if agent_name in checkpoint_files
@@ -244,7 +259,8 @@ def run_suite(output_dir=OUTPUT_DIR, n_episodes=50, seed=50, max_steps=100,
         "notes": ["Fixed caves: reset seeds do not create new layouts.",
                   "Legacy checkpoints without metadata have an unknown training map.",
                   "Q-learning uses target-cave state decoding with the unchanged saved Q-table.",
-                  "This evaluates existing checkpoints; it does not train map-specific models."],
+                  "This evaluates existing checkpoints; it does not train map-specific models.",
+                  "Sampled policy actions and epsilon-greedy exploration are different evaluation protocols."],
         "results": rows,
     }
 
@@ -283,15 +299,14 @@ def run_configured(show_viewer=True):
         max_steps = config.MAX_STEPS
         seed = config.SEED
         print(f"{name}: mode={mode}, maps={maps}, episodes={episodes}, "
-              f"max_steps={max_steps}, seed={seed}, viewer={show_viewer}", flush=True)
-        if show_viewer:
-            viewer = CraftGroundViewer() if mode == "craftground" else FastSimViewer()
-        else:
-            viewer = None
+              f"max_steps={max_steps}, seed={seed}, stochastic={STOCHASTIC}, "
+              f"eval_epsilon={EVAL_EPSILON}, viewer=True", flush=True)
+        viewer = CraftGroundViewer() if mode == "craftground" else FastSimViewer()
         try:
             report = run_suite(n_episodes=episodes, seed=seed, max_steps=max_steps,
                                mode=mode, maps=maps, agent_names=[name], viewer=viewer,
-                               checkpoints={name: tuple(map(str, paths))})
+                               checkpoints={name: tuple(map(str, paths))},
+                               stochastic=STOCHASTIC, eval_epsilon=EVAL_EPSILON)
         finally:
             if viewer is not None:
                 viewer.close()
@@ -318,7 +333,8 @@ def main():
     save_results(report, OUTPUT_DIR)
     for row in report["results"]:
         print(f"{row['mode']:12} {row['map']:12} {row['agent']:10} | success {row['success_rate']:.0%} "
-              f"| return {row['mean_reward']:.2f} | steps {row['mean_steps']:.1f}")
+              f"| return {row['mean_reward']:.2f} | steps {row['mean_steps']:.1f} "
+              f"| policy={row['policy_mode']} | epsilon={row['eval_epsilon']}")
     print(f"Saved evaluation_all_caves.json and .csv to {OUTPUT_DIR}")
 
 

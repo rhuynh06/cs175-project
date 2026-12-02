@@ -6,7 +6,7 @@ MAX_STEPS = 100
 
 # training and evaluation parameters
 TRAIN_EPISODES = 2000
-EVAL_EPISODES = 100
+EVAL_EPISODES = 50
 SEED = 42 # agent rng seed
 TRAIN_MAP_SEEDS = [50, 51, 52, 53, 54] # training layouts
 EVAL_SEED = 54 # eval layout

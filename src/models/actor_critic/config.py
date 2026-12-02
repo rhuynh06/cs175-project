@@ -17,7 +17,7 @@ ENTROPY_COEF = 0.9 # high value to encourage exploration
 GRID_SIZE = 5
 MAX_STEPS = 100
 TRAIN_EPISODES = 1000
-EVAL_EPISODES = 100
+EVAL_EPISODES = 50
 SEED = 50  # Initialization, sampled actions, and environment random stream.
 
 ACTOR_WEIGHT_PATH = Path(__file__).resolve().parents[2] / "outputs" / "actor.npz"
