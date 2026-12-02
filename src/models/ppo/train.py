@@ -17,8 +17,13 @@ def main():
             seed=config.SEED,
             clip_eps=config.CLIP_EPS,
         )
-        with torch.autograd.set_detect_anomaly(True, check_nan=False):
-            agent.train(env, n_episodes=config.TRAIN_EPISODES, log_path=config.LOG_PATH)
+        # load weights
+        # agent.load(config.MODEL_PATH) # comment out if training from scratch
+
+        # train
+        agent.train(env, n_episodes=config.TRAIN_EPISODES, log_path=config.LOG_PATH)
+
+        # save weights
         agent.save(config.MODEL_PATH)
         print(f"Saved PPO weights to {config.MODEL_PATH}")
     finally:

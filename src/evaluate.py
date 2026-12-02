@@ -223,7 +223,7 @@ def run_suite(output_dir=OUTPUT_DIR, n_episodes=50, seed=50, max_steps=100,
                                        "same map" if training_maps[name] == map_name else "transfer")
                 if hasattr(agent, "rng"):
                     agent.rng = np.random.default_rng(seed)
-                metrics = evaluate_agent(env, lambda obs, info: agent.act(obs),
+                metrics = evaluate_agent(env, lambda obs, info: agent.act(obs, explore=True),
                                          n_eval_episodes=n_episodes, seed=seed,
                                          viewer=viewer, agent_name=name)
                 # Strict JSON uses null, rather than NaN, when no episode succeeds.
@@ -265,7 +265,7 @@ MODEL_CONFIGS = {
 }
 
 
-def run_configured():
+def run_configured(show_viewer=True):
     """Evaluate each available checkpoint using its own training module's config."""
     reports = []
     for name, module in MODEL_CONFIGS.items():
@@ -283,8 +283,11 @@ def run_configured():
         max_steps = config.MAX_STEPS
         seed = config.SEED
         print(f"{name}: mode={mode}, maps={maps}, episodes={episodes}, "
-              f"max_steps={max_steps}, seed={seed}, viewer=True", flush=True)
-        viewer = CraftGroundViewer() if mode == "craftground" else FastSimViewer()
+              f"max_steps={max_steps}, seed={seed}, viewer={show_viewer}", flush=True)
+        if show_viewer:
+            viewer = CraftGroundViewer() if mode == "craftground" else FastSimViewer()
+        else:
+            viewer = None
         try:
             report = run_suite(n_episodes=episodes, seed=seed, max_steps=max_steps,
                                mode=mode, maps=maps, agent_names=[name], viewer=viewer,
@@ -308,7 +311,7 @@ def run_configured():
 
 def main():
     try:
-        report = run_configured()
+        report = run_configured(show_viewer=False) # change to True to skip rendering
     except KeyboardInterrupt:
         print("Evaluation stopped; no results saved.")
         return
