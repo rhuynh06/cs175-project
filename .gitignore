@@ -27,13 +27,6 @@ logs/
 crash-reports/
 *.jar
 
-# training outputs, videos, and screenshots
-*.pt
-*.pth
-*.mp4
-*.gif
-minecraft_step_*.png
-
 # OS files
 .DS_Store
 *.DS_Store
