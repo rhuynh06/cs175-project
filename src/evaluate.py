@@ -143,7 +143,6 @@ CHECKPOINTS = {
 }
 
 # evaluation settings
-STOCHASTIC = False # false=greedy, true=sampled/epsilon-greedy
 EVAL_EPSILON = 0.05  # Used only for stochastic Q-learning/DQN evaluation.
 
 
@@ -192,11 +191,16 @@ def q_policy_for_cave(trained_agent, env, seed):
 
 
 def run_suite(output_dir=OUTPUT_DIR, n_episodes=50, seed=50, max_steps=100,
-              *, mode="fast_sim", maps=MAPS, agent_names=None, viewer=None, checkpoints=None,
-              stochastic=None, eval_epsilon=None):
-    """Evaluate available agents on each cave, with settings and source hashes."""
-    stochastic = STOCHASTIC if stochastic is None else stochastic
-    eval_epsilon = EVAL_EPSILON if eval_epsilon is None else eval_epsilon
+              *, protocol="greedy", mode="fast_sim", maps=MAPS, agent_names=None, viewer=None,
+              checkpoints=None, eval_epsilon=EVAL_EPSILON):
+    """Evaluate with protocol="greedy" or "stochastic" in the chosen mode.
+
+    Stochastic evaluation samples learned policies and uses eval_epsilon for
+    Q-learning/DQN. The random baseline remains random in either mode.
+    """
+    if protocol not in ("greedy", "stochastic"):
+        raise ValueError(f"Unknown evaluation protocol: {protocol}")
+    stochastic = protocol == "stochastic"
     if n_episodes < 1 or max_steps < 1:
         raise ValueError("Episode count and step limit must be positive")
     if not 0 <= eval_epsilon <= 1:
@@ -253,7 +257,7 @@ def run_suite(output_dir=OUTPUT_DIR, n_episodes=50, seed=50, max_steps=100,
     return {
         "settings": {"mode": mode, "episodes_per_pair": n_episodes,
                      "seed": seed, "max_steps": max_steps, "explore": stochastic,
-                     "policy": "stochastic" if stochastic else "deterministic",
+                     "policy": protocol,
                      "eval_epsilon": eval_epsilon if stochastic else 0.0,
                      "rng_reset_per_pair": True},
         "checkpoint_sha256": {name: hashlib.sha256((output_dir / name).read_bytes()).hexdigest()
@@ -284,7 +288,7 @@ MODEL_CONFIGS = {
 }
 
 
-def run_configured(show_viewer=True):
+def run_configured(show_viewer=True, *, protocol="greedy", eval_epsilon=EVAL_EPSILON):
     """Evaluate each available checkpoint using its own training module's config."""
     reports = []
     baseline_setups = set()
@@ -306,14 +310,14 @@ def run_configured(show_viewer=True):
         setup = (mode, config.MAP_NAME, episodes, max_steps, seed)
         names = [name] if setup in baseline_setups else ["Random", name]
         print(f"{name}: mode={mode}, maps={maps}, episodes={episodes}, "
-              f"max_steps={max_steps}, seed={seed}, stochastic={STOCHASTIC}, "
-              f"eval_epsilon={EVAL_EPSILON if STOCHASTIC else 0.0}, viewer={show_viewer}", flush=True)
+              f"max_steps={max_steps}, seed={seed}, protocol={protocol}, "
+              f"eval_epsilon={eval_epsilon if protocol == 'stochastic' else 0.0}, viewer={show_viewer}", flush=True)
         viewer = (CraftGroundViewer() if mode == "craftground" else FastSimViewer()) if show_viewer else None
         try:
             report = run_suite(n_episodes=episodes, seed=seed, max_steps=max_steps,
-                               mode=mode, maps=maps, agent_names=names, viewer=viewer,
+                               protocol=protocol, mode=mode, maps=maps, agent_names=names, viewer=viewer,
                                checkpoints={name: tuple(map(str, paths))},
-                               stochastic=STOCHASTIC, eval_epsilon=EVAL_EPSILON)
+                               eval_epsilon=eval_epsilon)
         finally:
             if viewer is not None:
                 viewer.close()
@@ -334,7 +338,7 @@ def run_configured(show_viewer=True):
 
 def main():
     try:
-        report = run_configured(show_viewer=False) # change to True to show rendering
+        report = run_configured(show_viewer=False, protocol="greedy") # change to True to show rendering
     except KeyboardInterrupt:
         print("Evaluation stopped; no results saved.")
         return
