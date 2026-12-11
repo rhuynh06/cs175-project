@@ -10,6 +10,9 @@ Team:
 - `README.md`: project overview, file descriptions, setup, and run instructions
 - `project.ipynb`: notebook that demonstrates our project
 - `project.html`: html version of project.ipynb with outputs
+- `IndividualContribution_matsuus1`: Sarah's individual contribution file
+- `IndividualContribution_huynhrd1`: Ryan's individual contribution file
+- `IndividualContribution_yangnx`: Nickolas' individual contribution file
 - `flowchart.png`: diagram of the reinforcement learning pipeline
 - `requirements.txt`: lists all external packages and specific versions needed for the code to run
 - `requirements-colab.txt`: lightweight packages for running fast_sim RL training on Google Colab GPUs
