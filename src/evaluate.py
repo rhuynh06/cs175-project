@@ -131,6 +131,36 @@ def evaluate_agent(env, select_action_fn, n_eval_episodes=20, seed=50, viewer=No
     }
 
 
+def record_video(env, select_action_fn, out_directory="./replay.mp4", fps=10, max_steps=200, seed=50):
+    """ Save one rollout episode on MCEnv to an mp4 file (works for both fast_sim and craftground). """
+    import imageio
+
+    images = []
+    obs, info = env.reset(seed=seed)
+    frame = env.render()
+    if frame is not None:
+        images.append(frame)
+
+    done = False
+    steps = 0
+    while not done and steps < max_steps:
+        action = int(select_action_fn(obs, info))
+        obs, _, terminated, truncated, info = env.step(action)
+        step_frames = info.get("frames") if isinstance(info, dict) else None
+        if step_frames:
+            images.extend(step_frames)
+        else:
+            frame = env.render()
+            if frame is not None:
+                images.append(frame)
+        done = terminated or truncated
+        steps += 1
+
+    if images:
+        Path(out_directory).parent.mkdir(parents=True, exist_ok=True)
+        imageio.mimsave(out_directory, [np.asarray(img) for img in images], fps=fps)
+    return len(images)
+
 
 OUTPUT_DIR = Path(__file__).resolve().parent / "outputs"
 MAPS = ("easy_cave", "medium_cave", "hard_cave")

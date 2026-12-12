@@ -1,6 +1,5 @@
 # Script to create caves of varying difficulties and templates for agents to navigate
 # Converting numerical integer block numbers into Minecraft block types and constructing the Minecraft code for maps
-# Randomized caves still TBD
 
 from dataclasses import dataclass
 from enum import IntEnum
@@ -81,6 +80,10 @@ class CaveMapSpec:
         """ Return a copy of the 3D grid so mining during an episode doesn't mutate the template. """
         # if we didn't copy here, mining a diamond in episode 1 would perma-delete it for episode 2
         return self.grid.copy()
+
+
+# alias so either CaveMap or CaveMapSpec works across modules
+CaveMap = CaveMapSpec
 
 
 def _create_empty_cave_grid(width, height, length):
@@ -183,21 +186,14 @@ def get_cave_map(name="easy_cave"):
 
 
 def compile_map_to_mc_commands(cave_map, origin=(0, -58, 0)):
-    """ Compile a CaveMapSpec into Minecraft 1.21 /fill, /setblock, and spawn setup commands. """
+    """ Compile a CaveMapSpec into Minecraft 1.21 /fill, /setblock, and spawn setup commands. 
+    Upgraded to handle cave_map specs from procedural random generation rather than just easy, medium, hard."""
     # origin (ox, oy, oz) is where grid (0, 0, 0) gets anchored in the actual 3d minecraft world.
-    # our interior map spans x in [ox through ox+w-1], y in [oy through oy+h-1], z in [oz through oz+l-1].
+    # our interior map spans x in [ox to ox+w-1], y in [oy to oy+h-1], z in [oz to oz+l-1].
     ox, oy, oz = origin
     w, h, l = cave_map.width, cave_map.height, cave_map.length
+    grid = cave_map.grid
 
-    # to sculpt the room in minecraft using 3 /fill boxes + per-block /setblock overrides:
-    # 1. fill a solid cube of bedrock 1 block bigger on all 6 sides:
-    # (ox-1 to ox+w, oy-1 to oy+h, oz-1 to oz+l).
-    # 2. carve out the upper interior (y=1 up to y=h-1) with air:
-    # (ox to ox+w-1, oy+1 to oy+h-1, oz to oz+l-1).
-    # we stop 1 block inside the outer bounds, the 4 side walls (ox-1, ox+w, oz-1, oz+l)
-    # and roof (oy+h) remain unbreakable bedrock.
-    # 3. replace just the y=0 floor layer inside the room (oy) with walkable stone:
-    # (ox to ox+w-1, oy, oz to oz+l-1), while oy-1 underneath stays bedrock so lava can't leak down.
     cmds = [
         # lock world rules so mobs, weather, chat, or darkness don't mess up training
         "gamerule sendCommandFeedback false",
@@ -206,28 +202,65 @@ def compile_map_to_mc_commands(cave_map, origin=(0, -58, 0)):
         "gamerule doWeatherCycle false",
         "gamerule keepInventory false",
         "difficulty peaceful",
-        # 1) solid outer bedrock cube (1 block outside map bounds on floor, ceiling, and all 4 walls)
+        # solid outer bedrock cube (1 block outside map bounds on floor, ceiling, and all 4 walls)
         f"fill {ox - 1} {oy - 1} {oz - 1} {ox + w} {oy + h} {oz + l} minecraft:bedrock",
-        # 2) hollow out the walkable/headroom interior (y=1 to h-1) with air, leaving the bedrock walls & ceiling
-        f"fill {ox} {oy + 1} {oz} {ox + w - 1} {oy + h - 1} {oz + l - 1} minecraft:air",
-        # 3) lay the default y=0 stone floor inside the bedrock shell (oy-1 under it stays bedrock)
-        f"fill {ox} {oy} {oz} {ox + w - 1} {oy} {oz + l - 1} minecraft:stone",
         # delete any floating item drops left over on the ground from the previous episode reset
         "kill @e[type=item]",
     ]
 
-    # 4) stamp custom map features (lava pools at y=0, stone walls at y=1 to 2, diamond ores at y=1)
-    # at this point the minecraft room already has stone at y=0 and air at y>0,
-    # so we skip those default blocks to avoid sending hundreds of redundant /setblock commands
-    for x in range(w):
-        for y in range(h):
-            for z in range(l):
-                btype = BlockType(cave_map.grid[x, y, z])
-                if (y == 0 and btype == BlockType.STONE) or (y > 0 and btype == BlockType.AIR):
-                    continue # skip default blocks
-                cmds.append(f"setblock {ox + x} {oy + y} {oz + z} {BLOCK_TO_MC_ID[btype]}")
+    # pick the most common block per y-layer so a single /fill covers most of each slice.
+    # never use lava as a layer fill because we want solid basin walls placed before any lava.
+    layer_bg = []
+    for y in range(h):
+        slice_y = grid[:, y, :]
+        counts = np.bincount(slice_y.ravel(), minlength=len(BlockType))
+        counts[int(BlockType.LAVA)] = -1
+        layer_bg.append(BlockType(int(np.argmax(counts))))
 
-    # 5) reset player inventory, put iron pickaxe in hotbar slot 0, add night vision so caves aren't pitch black,
+    # coalesce consecutive y-layers that share the same background block into one /fill command
+    y = 0
+    while y < h:
+        bg = layer_bg[y]
+        y_end = y
+        while y_end + 1 < h and layer_bg[y_end + 1] == bg:
+            y_end += 1
+        cmds.append(
+            f"fill {ox} {oy + y} {oz} {ox + w - 1} {oy + y_end} {oz + l - 1} {BLOCK_TO_MC_ID[bg]}"
+        )
+        y = y_end + 1
+
+    # write remaining non-background blocks using contiguous z-run /fill coalescing.
+    # queue lava commands separately so every basin wall is already solid before lava spawns.
+    solid_cmds = []
+    lava_cmds = []
+    for y in range(h):
+        bg = int(layer_bg[y])
+        for x in range(w):
+            col = grid[x, y, :]
+            z = 0
+            while z < l:
+                bval = int(col[z])
+                if bval == bg:
+                    z += 1
+                    continue
+                z_end = z
+                while z_end + 1 < l and int(col[z_end + 1]) == bval:
+                    z_end += 1
+                mc_id = BLOCK_TO_MC_ID[BlockType(bval)]
+                if z == z_end:
+                    cmd = f"setblock {ox + x} {oy + y} {oz + z} {mc_id}"
+                else:
+                    cmd = f"fill {ox + x} {oy + y} {oz + z} {ox + x} {oy + y} {oz + z_end} {mc_id}"
+                if bval == int(BlockType.LAVA):
+                    lava_cmds.append(cmd)
+                else:
+                    solid_cmds.append(cmd)
+                z = z_end + 1
+
+    cmds.extend(solid_cmds)
+    cmds.extend(lava_cmds)
+
+    # reset player inventory, put iron pickaxe in hotbar slot 0, add night vision so caves aren't pitch black,
     # heal/feed player, and teleport to the center (+0.5, +0.5) of the spawn block
     sx, sy, sz = cave_map.spawn
     cmds.extend(
