@@ -18,7 +18,7 @@ from src.procedural_caves import sample_procedural_cave
 # model labels and ablation palette
 # cave tiers: in_dist = training-scale procedural caves (9x6x9 to 12x7x12, 1 to 2 diamonds),
 # ood = larger out-of-distribution caves (14x7x14 to 16x8x16, 2 to 3 diamonds),
-# ood_xl = extra-large caves (18x8x18 to 20x8x20, 3 to 4 diamonds); easy_cave = single fixed starter cave.
+# ood_xl = extra-large caves (18x7x18 to 20x8x20, 3 to 4 diamonds); easy_cave = single fixed starter cave.
 # ablation ladder varies observation type, local 3d window size, and action frame under the same
 # stable-baselines3 (sb3) ppo trainer on procedural in_dist caves:
 #   a:  cardinal 6-action (world-fixed N/S/E/W + jump + mine) + legacy 34-dim flat feature vector
@@ -951,7 +951,7 @@ def plot_scaling_and_stochastic(study_json_path, out_path):
     tick_labels = {
         "procedural_in_dist": "In-Dist\n9x6x9 to 12x7x12\n(1 to 2 diam)",
         "procedural_ood": "OOD\n14x7x14 to 16x8x16\n(2 to 3 diam)",
-        "procedural_ood_xl": "OOD-XL\n18x8x18 to 20x8x20\n(3 to 4 diam)",
+        "procedural_ood_xl": "OOD-XL\n18x7x18 to 20x8x20\n(3 to 4 diam)",
     }
 
     for run_id, style in RUN_STYLES.items():
