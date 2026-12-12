@@ -51,6 +51,8 @@ if proc.wait() != 0:
     raise RuntimeError(f"remote command failed ({{proc.returncode}})")
 
 out_dir = Path({remote_dir!r}) / "src" / "outputs"
+if {out_subdir!r}:
+    out_dir = out_dir / {out_subdir!r}
 out_dir.mkdir(parents=True, exist_ok=True)
 
 # optional google drive backup for longer runs in case colab disconnects
@@ -59,16 +61,13 @@ if {drive_dir!r}:
     if not my_drive.is_dir():
         raise RuntimeError("Google Drive is not mounted; run up with --drive-dir first")
     dest = my_drive / {drive_dir!r}
-    dest.mkdir(parents=True, exist_ok=True)
-    for p in out_dir.iterdir():
-        if p.is_file():
-            shutil.copy2(p, dest / p.name)
+    shutil.copytree(out_dir, dest, dirs_exist_ok=True)
 
-# bundle all saved checkpoints and csv logs into one tar.gz for download
+# bundle all saved checkpoints, nested run dirs, and csv logs into one tar.gz for download
 with tarfile.open(archive, "w:gz") as tf:
-    for p in sorted(out_dir.iterdir()):
-        if p.is_file():
-            tf.add(p, arcname=p.name)
+    for p in sorted(out_dir.rglob("*")):
+        if p.is_file() and "__pycache__" not in p.parts and not p.name.endswith(".pyc"):
+            tf.add(p, arcname=p.relative_to(out_dir).as_posix())
 """
 
 
@@ -77,7 +76,7 @@ def _colab(*args, stdin_text=None):
     subprocess.run(["colab", *args], input=stdin_text, text=True, check=True)
 
 
-def _exec_python(session, code, retries=1):
+def _exec_python(session, code, retries=2):
     """ Pipe a Python script to `colab exec`, killing and retrying if the websocket hangs. """
     # pass --timeout 0 because colab exec defaults to a 30s idle timeout
     # also stream stdout so we can catch a dropped websocket and avoid hanging forever
@@ -161,7 +160,11 @@ def _unpack_code(install_deps=False):
     )
     if install_deps:
         req = f"{REMOTE_DIR}/requirements-colab.txt"
-        script += f"subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '-r', {req!r}], check=True)\n"
+        script += (
+            "print('installing colab requirements...', flush=True)\n"
+            f"subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '-r', {req!r}], check=True)\n"
+            "print('colab requirements ready', flush=True)\n"
+        )
     return script
 
 
@@ -214,11 +217,14 @@ def cmd_run(args):
             cmd_expr=cmd_expr,
             shell=args.module is None,
             drive_dir=args.drive_dir,
+            out_subdir=args.out_subdir,
         )
         _exec_python(args.session, remote_script)
 
-        # pull the packed outputs tarball back and extract into local src/outputs/
+        # pull the packed outputs tarball back and extract into local src/outputs/ (or requested subdir)
         local_out = REPO_ROOT / "src" / "outputs"
+        if args.out_subdir:
+            local_out = local_out / args.out_subdir
         local_out.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory() as tmp:
             local_tar = Path(tmp) / "outputs.tar.gz"
@@ -226,7 +232,8 @@ def cmd_run(args):
             with tarfile.open(local_tar, "r:gz") as tf:
                 names = tf.getnames()
                 tf.extractall(local_out, filter="data")
-        print(f"downloaded {len(names)} file(s) to src/outputs/")
+        rel_out = f"src/outputs/{args.out_subdir}" if args.out_subdir else "src/outputs"
+        print(f"downloaded {len(names)} file(s) to {rel_out}/")
     finally:
         # always tear down ephemeral VMs even on errors or Ctrl+C so credits don't idle
         if created:
@@ -256,6 +263,7 @@ def build_parser():
     target.add_argument("--cmd", help="Shell command to run inside /content/cs175")
     p_run.add_argument("--ephemeral", action="store_true", help="Create VM, run job, download outputs, and stop VM")
     p_run.add_argument("--no-sync", action="store_true", help="Skip syncing src/ before running")
+    p_run.add_argument("--out-subdir", default="", help="Optional subfolder under src/outputs to sync back")
 
     p_up.set_defaults(func=cmd_up)
     p_sync.set_defaults(func=lambda a: sync_code(a.session))
