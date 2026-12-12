@@ -1,0 +1,50 @@
+{
+  "run_name": "sb3_c_ego_7x5x7",
+  "action_mode": "egocentric",
+  "obs_mode": "voxel_7x5x7",
+  "total_timesteps": 15000000,
+  "n_envs": 64,
+  "n_steps": 128,
+  "batch_size": 512,
+  "n_epochs": 4,
+  "learning_rate": 0.0003,
+  "final_lr": 3e-05,
+  "gamma": 0.99,
+  "gae_lambda": 0.95,
+  "clip_range": 0.2,
+  "ent_coef": 0.03,
+  "vf_coef": 0.5,
+  "max_grad_norm": 0.5,
+  "features_dim": 256,
+  "net_arch": {
+    "pi": [
+      128,
+      128
+    ],
+    "vf": [
+      128,
+      128
+    ]
+  },
+  "max_steps": 200,
+  "train_reward": {
+    "step_penalty": -0.4,
+    "turn_penalty": -0.2,
+    "explore_bonus": 0.15,
+    "reward_scale": 0.01
+  },
+  "seed": 50,
+  "device": "cuda",
+  "wall_time_sec": 4179.17,
+  "best_val": {
+    "timesteps": 15007744,
+    "wall_time_sec": 4176.17,
+    "win_rate": 0.96,
+    "diamonds_found_pct": 0.9756,
+    "avg_diamonds": 1.6,
+    "lava_death_rate": 0.04,
+    "timeout_rate": 0.0,
+    "mean_reward": 134.504,
+    "mean_steps": 27.64
+  }
+}

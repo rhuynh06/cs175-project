@@ -1,0 +1,29 @@
+{
+  "run_name": "dqn_multicave",
+  "action_mode": "cardinal",
+  "obs_mode": "legacy",
+  "n_episodes": 6000,
+  "total_timesteps": 591193,
+  "h_size": 128,
+  "lr": 0.0005,
+  "batch_size": 64,
+  "buffer_capacity": 25000,
+  "train_freq": 4,
+  "max_steps": 200,
+  "seed": 50,
+  "device": "cuda",
+  "wall_time_sec": 682.33,
+  "best_val": {
+    "episode": 500,
+    "timesteps": 47147,
+    "wall_time_sec": 53.95,
+    "epsilon": 0.7902,
+    "win_rate": 0.24,
+    "diamonds_found_pct": 0.4146,
+    "avg_diamonds": 0.68,
+    "lava_death_rate": 0.0,
+    "timeout_rate": 0.76,
+    "mean_reward": -91.8,
+    "mean_steps": 159.8
+  }
+}

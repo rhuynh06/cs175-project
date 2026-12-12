@@ -27,6 +27,11 @@ logs/
 crash-reports/
 *.jar
 
+# procedural study sb3 zips, final checkpoints, and plots (keep best_model.pt, config.json, and logs)
+src/outputs/procedural_study/**/*.zip
+src/outputs/procedural_study/**/final_model.pt
+src/outputs/procedural_study/plots/
+
 # OS files
 .DS_Store
 *.DS_Store
